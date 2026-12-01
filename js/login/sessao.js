@@ -55,13 +55,16 @@ function liberaSite(cadastro){
 
 // Mostra o que o cadastro manda: o site, a espera ou o bloqueio.
 function aplicaCadastro(cadastro){
-  const liberado = !!cadastro && cadastro.status === 'liberado';
+  // liberado mas parado há 60 dias (não adm): o servidor já recusa tudo; a tela diz o porquê
+  const parado = paradoSemEntrar(cadastro);
+  const liberado = !!cadastro && cadastro.status === 'liberado' && !parado;
   // estava usando o site e perdeu a liberação: recarrega para limpar a memória da página
   if(siteLiberado && !liberado){ location.reload(); return; }
   if(liberado){ liberaSite(cadastro); return; }
   travaSite();
   const nome = cadastro && cadastro.nome;
-  if(!cadastro) mostraEntradaEspera('', 'Seu cadastro não foi encontrado. Fale com o administrador.', 'alerta');
+  if(parado) mostraEntradaEspera(nome, `Acesso bloqueado: mais de ${DIAS_SEM_ENTRAR} dias sem entrar. Fale com o administrador.`, 'alerta');
+  else if(!cadastro) mostraEntradaEspera('', 'Seu cadastro não foi encontrado. Fale com o administrador.', 'alerta');
   else if(cadastro.status === 'aguardando') mostraEntradaEspera(nome, 'Aguardando liberação do administrador.', 'aviso');
   else if(cadastro.status === 'bloqueado') mostraEntradaEspera(nome, 'Acesso bloqueado. Fale com o administrador.', 'alerta');
   else mostraEntradaEspera(nome, 'Situação do cadastro desconhecida. Fale com o administrador.', 'alerta');
@@ -80,7 +83,8 @@ async function aoMudarLogin(usuario){
   try{
     const cadastro = await leCadastro(usuario.uid);
     // o login gravado é sempre o e-mail que o Firebase confirmou (usuario.email), não o digitado
-    if(cadastro) await marcaUltimoAcesso(usuario.uid, cadastro, usuario.email);
+    // parado há 60 dias: não grava o acesso (as regras recusam; só o adm libera de novo)
+    if(cadastro){ if(!paradoSemEntrar(cadastro)) await marcaUltimoAcesso(usuario.uid, cadastro, usuario.email); }
     else if(nomeDaEntrada) await criaCadastro(usuario.uid, nomeDaEntrada, usuario.email);   // conta nova (já nasce com ultimoAcesso)
     else {
       // login salvo de uma conta sem cadastro: sem o nome digitado não dá para criar; pede para entrar de novo

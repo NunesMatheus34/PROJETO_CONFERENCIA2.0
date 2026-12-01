@@ -49,6 +49,8 @@ function mudancaUsuario(cadastro, pedido){
   if('status' in pedido){
     if(!(pedido.status in STATUS_CADASTRO)) return { erro: 'Situação desconhecida.' };
     if(pedido.status !== cadastro.status) dados.status = pedido.status;
+    // liberar quem está parado há 60 dias (status já "liberado"): renova o último acesso
+    else if(pedido.status === 'liberado' && paradoSemEntrar(cadastro)) dados.renovaAcesso = true;
     // liberar de novo um cadastro com reset pedido = desistir do reset: a marca sai
     if(pedido.status === 'liberado' && cadastro.resetPedido === true) dados.resetPedido = false;
   }
@@ -73,9 +75,17 @@ function acompanhaUsuarios(aoMudar, aoFalhar){
     aoFalhar);
 }
 
+// Dados para gravar: ao liberar (ou renovar quem estava parado), o ultimoAcesso vira a hora do
+// servidor, senão quem não entrava há 60 dias continuaria bloqueado pelas regras.
+function comAcessoRenovado(dados){
+  const { renovaAcesso, ...resto } = dados;
+  if(renovaAcesso || resto.status === 'liberado') resto.ultimoAcesso = firebase.firestore.FieldValue.serverTimestamp();
+  return resto;
+}
+
 // Grava a mudança já conferida (só os campos de "dados"). Quem recusa de verdade são as regras.
 function gravaMudancaUsuario(uid, dados){
-  return refCadastro(uid).update(dados);
+  return refCadastro(uid).update(comAcessoRenovado(dados));
 }
 
 // Endereço da lista de contas do Firebase Authentication no console (Authentication › Usuários),
@@ -130,7 +140,7 @@ function gravaPedidoDeReset(uid, dados){
 // Conclui o reset num lote só (tudo ou nada): libera o novo e apaga o antigo.
 function gravaConclusaoDeReset(uidNovo, conclusao){
   const lote = firebaseConectado().db.batch();
-  lote.update(refCadastro(uidNovo), conclusao.libera);
+  lote.update(refCadastro(uidNovo), comAcessoRenovado(conclusao.libera));
   lote.delete(refCadastro(conclusao.apaga));
   return lote.commit();
 }

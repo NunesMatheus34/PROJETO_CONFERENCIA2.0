@@ -371,6 +371,25 @@ async function rodaTestes(){
     confere('Nada mudou: não grava', !!mudancaUsuario(u, { status: 'aguardando' }).erro);
   });
 
+  await teste('60 dias sem entrar: bloqueado (o adm nunca)', () => {
+    const dia = 24 * 60 * 60 * 1000, agora = new Date(2026, 11, 1, 12, 0).getTime();
+    const u = (dias, extra) => ({ uid: 'u1', nome: 'Fulano de Tal', papel: 'usuario', status: 'liberado', ultimoAcesso: new Date(agora - dias * dia), ...extra });
+    confere('59 dias → em dia', !paradoSemEntrar(u(59), agora));
+    confere('60 dias → bloqueado', paradoSemEntrar(u(60), agora));
+    confere('Adm com 400 dias → nunca bloqueado por isso', !paradoSemEntrar(u(400, { papel: 'adm' }), agora));
+    confere('Já bloqueado ou aguardando → não conta como "parado" (o status já diz)',
+      !paradoSemEntrar(u(90, { status: 'bloqueado' }), agora) && !paradoSemEntrar(u(90, { status: 'aguardando' }), agora));
+    confere('Timestamp do Firestore (toMillis) também vale', paradoSemEntrar(u(0, { ultimoAcesso: { toMillis: () => agora - 61 * dia } }), agora));
+    confere('Sem data (hora do servidor ainda não voltou) → não conta como parado', !paradoSemEntrar(u(0, { ultimoAcesso: null }), agora));
+    confere('Na tela: "Bloqueado: 60 dias sem entrar", em vermelho',
+      statusNaTela(u(61), agora).nome === 'Bloqueado: 60 dias sem entrar' && statusNaTela(u(61), agora).classe === 'alerta' &&
+      statusNaTela(u(1), agora).nome === 'Liberado');
+    const lib = mudancaUsuario(u(61, { ultimoAcesso: new Date(Date.now() - 61 * dia) }), { status: 'liberado' });
+    confere('Adm libera quem estava parado → renova o último acesso (o status já é "liberado")',
+      JSON.stringify(lib.dados) === '{"renovaAcesso":true}', JSON.stringify(lib));
+    confere('Liberado em dia, "Liberar" de novo → nada mudou', !!mudancaUsuario(u(1, { ultimoAcesso: new Date() }), { status: 'liberado' }).erro);
+  });
+
   await teste('Adm › Usuários: tirar o próprio acesso pede confirmação', () => {
     confere('Adm bloqueando a si mesmo → pede', tiraProprioAdm('a1', 'a1', { status: 'bloqueado' }));
     confere('Adm deixando de ser adm → pede', tiraProprioAdm('a1', 'a1', { papel: 'usuario' }));

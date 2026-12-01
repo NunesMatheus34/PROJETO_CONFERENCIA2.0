@@ -208,7 +208,7 @@ function celulaNome(u){
   return td;
 }
 
-// Botões da linha: Liberar (se não está liberado), Bloquear (se não está bloqueado) e Editar nome.
+// Botões da linha: Liberar (se não está liberado, ou está parado há 60 dias), Bloquear (se não está bloqueado) e Editar nome.
 function celulaAcoes(u){
   const td = elUsuarios('td', 'usuario-acoes');
   const botao = (texto, classe, acao) => {
@@ -219,7 +219,7 @@ function celulaAcoes(u){
   };
   if(paresReset[u.uid]) botao('Liberar', 'botao-principal', b => concluiReset(u, b));   // cadastro novo de um reset
   else if(u.resetPedido === true) botao('Cancelar reset', '', b => mudaUsuario(u, { status: 'liberado' }, b));
-  else if(u.status !== 'liberado') botao('Liberar', 'botao-principal', b => mudaUsuario(u, { status: 'liberado' }, b));
+  else if(u.status !== 'liberado' || paradoSemEntrar(u)) botao('Liberar', 'botao-principal', b => mudaUsuario(u, { status: 'liberado' }, b));
   if(u.status !== 'bloqueado') botao('Bloquear', '', b => mudaUsuario(u, { status: 'bloqueado' }, b));
   if(usuarioEditando !== u.uid) botao('Editar nome', '', () => { usuarioEditando = u.uid; desenhaUsuarios(); });
   if(u.papel !== 'adm' && !paresReset[u.uid]) botao('Permissões', '', () => abrePermissoes(u));
@@ -246,7 +246,7 @@ function desenhaUsuarios(){
     tr.appendChild(celulaNome(u));
     tr.appendChild(elUsuarios('td', '', PAPEIS[u.papel] || String(u.papel || '')));
     const tdSt = elUsuarios('td');
-    const st = STATUS_CADASTRO[u.status];
+    const st = statusNaTela(u);   // liberado parado há 60 dias aparece como bloqueado
     tdSt.appendChild(elUsuarios('span', 'etiqueta st-' + (st ? st.classe : 'neutro'), st ? st.nome : String(u.status || '')));
     tr.appendChild(tdSt);
     const perm = resumoPermissoes(u);

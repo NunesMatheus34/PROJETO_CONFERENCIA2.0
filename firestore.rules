@@ -58,6 +58,16 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.status == 'liberado';
     }
 
+    // 60 DIAS SEM ENTRAR: quem não é adm e tem ultimoAcesso de 60 dias atrás ou mais
+    // conta como BLOQUEADO em todas as regras abaixo (mesmo com status "liberado"), e não
+    // consegue renovar a própria data: só o adm libera de novo (o "Liberar" grava a hora
+    // do servidor no ultimoAcesso). O adm nunca é bloqueado por isso.
+    function emDia(c) {
+      return c.papel == 'adm'
+        || (c.get('ultimoAcesso', null) is timestamp
+            && c.ultimoAcesso > request.time - duration.value(60, 'd'));
+    }
+
     // O nome é texto de 3 a 60 caracteres (o mesmo limite da tela de entrada).
     function nomeValido(nome) {
       return nome is string && nome.size() >= 3 && nome.size() <= 60;
@@ -118,8 +128,10 @@ service cloud.firestore {
       // o Firebase recusar: ninguém se promove nem se libera sozinho.
       // Única exceção: cadastro antigo, criado antes do campo "login", pode
       // ganhar o login UMA vez, e só se for o e-mail da própria conta.
+      // Liberado parado há 60 dias não renova a própria data (fica bloqueado).
       allow update: if dono(uid)
         && request.resource.data.ultimoAcesso == request.time
+        && (resource.data.status != 'liberado' || emDia(resource.data))
         && (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ultimoAcesso'])
           || (!('login' in resource.data)
@@ -129,14 +141,17 @@ service cloud.firestore {
 
       // ATUALIZAR (adm — tela Administração › Usuários): o adm muda SÓ nome,
       // status, papel, resetPedido e permissoes (liberar, bloquear, editar o
-      // nome, tornar adm, resetar acesso, marcar telas e empresas). Os outros campos (login, criadoEm, ultimoAcesso)
-      // ficam exatamente como estão: o adm não troca a identidade de ninguém
-      // nem mexe na data de acesso. Nome válido, papel e status só com os
+      // nome, tornar adm, resetar acesso, marcar telas e empresas). login e
+      // criadoEm ficam exatamente como estão: o adm não troca a identidade de
+      // ninguém. ultimoAcesso só muda para a hora do servidor, e só junto com
+      // status "liberado" (é o "Liberar" de quem estava 60 dias sem entrar). Nome válido, papel e status só com os
       // valores conhecidos. resetPedido é true/false, e true só junto com
       // "bloqueado" (quem está com reset pedido não entra).
       allow update: if ehAdm()
         && request.resource.data.keys().hasOnly(['nome', 'login', 'papel', 'status', 'criadoEm', 'ultimoAcesso', 'resetPedido', 'permissoes'])
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'status', 'papel', 'resetPedido', 'permissoes'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'status', 'papel', 'resetPedido', 'permissoes', 'ultimoAcesso'])
+        && (request.resource.data.ultimoAcesso == resource.data.ultimoAcesso
+            || (request.resource.data.ultimoAcesso == request.time && request.resource.data.status == 'liberado'))
         && (!('permissoes' in request.resource.data) || permissoesValidas(request.resource.data.permissoes))
         && nomeValido(request.resource.data.nome)
         && loginIntocado()
@@ -158,6 +173,14 @@ service cloud.firestore {
     // Cadastro de quem está pedindo (lido no servidor).
     function meuCadastro() {
       return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
+    // Logado, com cadastro, liberado e em dia (não está 60 dias sem entrar).
+    function liberadoEmDia() {
+      return logado()
+        && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+        && meuCadastro().status == 'liberado'
+        && emDia(meuCadastro());
     }
 
     // O cadastro c pode usar a tela / a empresa? Adm: tudo. Os outros: só o que o adm marcou.
@@ -192,9 +215,7 @@ service cloud.firestore {
       // CRIAR: quem está liberado, só em nome próprio (uid, login e nome do próprio
       // cadastro), com a hora do servidor, só os campos da lista, tela e empresa(s)
       // que ele tem permissão de usar, e as abas só com quantidades inteiras.
-      allow create: if logado()
-        && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
-        && meuCadastro().status == 'liberado'
+      allow create: if liberadoEmDia()
         && request.resource.data.keys().hasOnly(['uid', 'login', 'nome', 'quando', 'tela', 'banco', 'empresa', 'empresa2', 'abas'])
         && request.resource.data.keys().hasAll(['uid', 'login', 'nome', 'quando', 'tela', 'banco', 'empresa', 'abas'])
         && request.resource.data.uid == request.auth.uid
@@ -225,18 +246,14 @@ service cloud.firestore {
     match /controleRet/{nsaId} {
 
       // LER: quem pode usar a tela DDA → .RET (para saber os NSAs usados) e o adm.
-      allow read: if logado()
-        && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
-        && meuCadastro().status == 'liberado'
+      allow read: if liberadoEmDia()
         && podeTela(meuCadastro(), 'dda-ret');
 
       // CRIAR: só se o NSA ainda não existe (criar por cima de um que existe é
       // "editar", e editar é proibido). Em nome próprio, hora do servidor, só os
       // campos da lista, id do documento = o NSA com 6 dígitos, NSA de 900001 a
       // 999999, empresa com permissão e os dois SHA-256 válidos.
-      allow create: if logado()
-        && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
-        && meuCadastro().status == 'liberado'
+      allow create: if liberadoEmDia()
         && podeTela(meuCadastro(), 'dda-ret')
         && request.resource.data.keys().hasOnly(['uid', 'login', 'nome', 'quando', 'nsa', 'empresa', 'qtdBoletos', 'teste', 'shaRet', 'shaDda'])
         && request.resource.data.keys().hasAll(['uid', 'login', 'nome', 'quando', 'nsa', 'empresa', 'qtdBoletos', 'teste', 'shaRet', 'shaDda'])
@@ -279,9 +296,7 @@ service cloud.firestore {
     match /fornecedores/{documento} {
 
       // LER: quem pode usar a tela DDA → .RET (para os alertas) e o adm.
-      allow read: if logado()
-        && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
-        && meuCadastro().status == 'liberado'
+      allow read: if liberadoEmDia()
         && podeTela(meuCadastro(), 'dda-ret');
 
       // CRIAR: só o adm. O id é o CPF (11 dígitos) ou o CNPJ (14, numérico ou o

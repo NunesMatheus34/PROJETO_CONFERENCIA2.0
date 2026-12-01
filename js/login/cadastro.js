@@ -22,6 +22,34 @@ const STATUS_CADASTRO = {
   bloqueado:  { nome: 'Bloqueado',            classe: 'alerta' },
 };
 
+// Quem não é adm e está liberado, mas não entra há DIAS_SEM_ENTRAR dias ou mais, fica
+// bloqueado. A trava de verdade é das regras do firestore.rules (mesmo número de dias):
+// aqui é só para a tela explicar o porquê. O adm nunca é bloqueado por isso.
+const DIAS_SEM_ENTRAR = 60;
+const STATUS_PARADO = { nome: `Bloqueado: ${DIAS_SEM_ENTRAR} dias sem entrar`, classe: 'alerta' };
+
+// Data do Firestore (Timestamp), Date ou número em milissegundos; null se não há (ex.: a hora
+// do servidor ainda não voltou logo depois de gravar).
+function msDaData(v){
+  if(v && typeof v.toMillis === 'function') return v.toMillis();
+  if(v instanceof Date) return v.getTime();
+  return typeof v === 'number' ? v : null;
+}
+
+// true = liberado, não adm, e o último acesso tem DIAS_SEM_ENTRAR dias ou mais (agora em ms).
+// Sem data de último acesso: não conta como parado (o servidor decide de qualquer jeito).
+function paradoSemEntrar(cadastro, agora){
+  if(!cadastro || cadastro.papel === 'adm' || cadastro.status !== 'liberado') return false;
+  const ms = msDaData(cadastro.ultimoAcesso);
+  return ms !== null && (agora === undefined ? Date.now() : agora) - ms >= DIAS_SEM_ENTRAR * 24 * 60 * 60 * 1000;
+}
+
+// Nome e cor do status para mostrar (o parado aparece como "Bloqueado: 60 dias sem entrar").
+function statusNaTela(cadastro, agora){
+  if(paradoSemEntrar(cadastro, agora)) return STATUS_PARADO;
+  return STATUS_CADASTRO[cadastro && cadastro.status] || null;
+}
+
 // Endereço do cadastro de um usuário no Firestore.
 function refCadastro(uid){
   return firebaseConectado().db.collection(COLECAO_USUARIOS).doc(uid);
