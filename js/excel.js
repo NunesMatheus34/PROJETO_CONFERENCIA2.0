@@ -13,11 +13,11 @@
 
 // Cores de cada status, iguais às variáveis --*-texto e --*-fundo de css/base.css.
 const CORES_STATUS = {
-  ok:        { texto:'FF17653B', fundo:'FFE3F3E9' },
-  aviso:     { texto:'FF7A4F00', fundo:'FFFCF1D6' },
-  alerta:    { texto:'FF9A2A1C', fundo:'FFFBE5E2' },
+  ok:        { texto:'FF1E6B3F', fundo:'FFE3F2E9' },
+  aviso:     { texto:'FF7A5000', fundo:'FFFBF0D6' },
+  alerta:    { texto:'FF9C2A20', fundo:'FFFBE5E2' },
   confirmar: { texto:'FF4B3A8C', fundo:'FFECE7F8' },
-  neutro:    { texto:'FF46544F', fundo:'FFEDF0EF' },
+  neutro:    { texto:'FF4A5560', fundo:'FFECEFF2' },
   grupo:     { texto:'FF1F4E8C', fundo:'FFDCE8F7' },   // azul: boleto agrupado (Conferência de Boletos)
   compoe:    { texto:'FF1F4E8C', fundo:'FFF1F6FC' },   // azul claro: NF que compõe o boleto agrupado
 };
@@ -66,7 +66,7 @@ function escreveAba(wb, aba){
   if(aba.linhas.length === 0){
     ws.mergeCells(`A3:${ultimaCol}3`);
     ws.getCell('A3').value = 'Nenhum registro nesta categoria.';
-    ws.getCell('A3').font = { italic:true, color:{argb:'FF5C6B66'} };
+    ws.getCell('A3').font = { italic:true, color:{argb:'FF5A6878'} };
   }
   return ws;
 }
@@ -98,9 +98,10 @@ function baixaArquivo(conteudo, nomeArquivo, tipo){
    As abas vêm de montaAbasBol (js/conferencias/boletos.js).
    --------------------------------------------------------------------- */
 const ARIAL = { name:'Arial', size:10 };
-// faixas por data e subtotais: não são status, só formatação (verde-petróleo do destaque)
-const ESTILO_FAIXA_BOL = { faixa:{ fundo:'FFE3F0EE', texto:'FF0A443E' }, subtotal:{ fundo:'FFF9FAFA', texto:'FF0A443E' } };
-const COR_CABECALHO_BOL = 'FF0F5C53';
+// faixas por data e subtotais: não são status, só formatação (verde do destaque, como na tela);
+// cabeçalho no marinho do menu (--menu-fundo de css/base.css)
+const ESTILO_FAIXA_BOL = { faixa:{ fundo:'FFE2F3EA', texto:'FF17693F' }, subtotal:{ fundo:'FFF7F9FB', texto:'FF17693F' } };
+const COR_CABECALHO_BOL = 'FF0F2A44';
 
 // Monta o arquivo (ExcelJS.Workbook) com as 4 abas da Conferência de Boletos.
 function planilhaBoletos(abas){

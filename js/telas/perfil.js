@@ -1,5 +1,5 @@
 /* =====================================================================
-   TELA PERFIL (link no rodapé do menu)
+   TELA PERFIL (abre pela conta, no canto superior direito)
    Mostra o nome, o papel e a situação de quem entrou, e troca a senha
    (pede a senha atual; a conferência dela é do js/login/conta.js).
    Os dados vêm do cadastro no Firestore e vão para a tela por textContent.

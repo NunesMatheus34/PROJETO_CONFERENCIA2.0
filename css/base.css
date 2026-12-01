@@ -1,32 +1,41 @@
 /* =====================================================================
    BASE: cores, fontes, espaços e o esqueleto da página
-   (menu lateral em grupos, barra do topo com o caminho, área das telas,
-   botões e mensagens).
-   Visual clean: fundo claro e UMA cor de destaque. Todas as cores e
+   (menu lateral escuro em grupos, barra do topo com o caminho e a bolinha
+   da conta, área das telas, botões e mensagens).
+   Paleta "Marinho e verde": menu marinho, página clara e UMA cor de
+   destaque (verde). Todas as cores e
    medidas ficam nas variáveis abaixo; o resto do CSS usa só elas.
    As cores de status (ok, aviso, alerta, neutro) são as mesmas da tela,
    do Excel e da Ajuda.
    ===================================================================== */
 :root{
-  /* cores gerais */
-  --fundo:#F5F7F6;
+  /* cores gerais (paleta "Marinho e verde") */
+  --fundo:#F3F5F8;
   --superficie:#FFFFFF;
-  --superficie-suave:#F9FAFA;
-  --borda:#E1E7E5;
-  --borda-forte:#C9D3D0;
-  --texto:#18231F;
-  --texto-fraco:#5C6B66;
+  --superficie-suave:#F7F9FB;
+  --borda:#DCE3EA;
+  --borda-forte:#C5CFDA;
+  --texto:#14202E;
+  --texto-fraco:#5A6878;
 
-  /* a única cor de destaque (menu ativo, botão principal, foco, links) */
-  --destaque:#0F5C53;
-  --destaque-escuro:#0A443E;
-  --destaque-claro:#E3F0EE;
+  /* a única cor de destaque (botão principal, logo, aba ativa, foco, links) */
+  --destaque:#1E8E5A;
+  --destaque-escuro:#17693F;
+  --destaque-claro:#E2F3EA;
 
-  /* status: fundo claro + texto escuro da mesma cor */
-  --ok-fundo:#E3F3E9;      --ok-texto:#17653B;
-  --aviso-fundo:#FCF1D6;   --aviso-texto:#7A4F00;
-  --alerta-fundo:#FBE5E2;  --alerta-texto:#9A2A1C;
-  --neutro-fundo:#EDF0EF;  --neutro-texto:#46544F;
+  /* menu lateral escuro (marinho) e a bolinha da conta */
+  --menu-fundo:#0F2A44;
+  --menu-ativo:#1D4266;
+  --menu-grupo:#E6EDF5;
+  --menu-item:#9DB0C6;
+  --menu-divisoria:rgba(255,255,255,.12);
+  --menu-etiqueta:rgba(255,255,255,.10);
+
+  /* status: fundo claro + texto escuro da mesma cor (iguais na tela, no Excel e na Ajuda) */
+  --ok-fundo:#E3F2E9;      --ok-texto:#1E6B3F;
+  --aviso-fundo:#FBF0D6;   --aviso-texto:#7A5000;
+  --alerta-fundo:#FBE5E2;  --alerta-texto:#9C2A20;
+  --neutro-fundo:#ECEFF2;  --neutro-texto:#4A5560;
   --confirmar-fundo:#ECE7F8; --confirmar-texto:#4B3A8C;   /* roxo: confirmar com o fornecedor */
   --grupo-fundo:#DCE8F7;     --grupo-texto:#1F4E8C;       /* azul: boleto agrupado (Conferência de boletos) */
   --compoe-fundo:#F1F6FC;                                 /* azul claro: NF que compõe o boleto agrupado */
@@ -37,10 +46,11 @@
 
   /* espaços e cantos */
   --esp-1:4px; --esp-2:8px; --esp-3:12px; --esp-4:16px; --esp-5:24px; --esp-6:32px;
-  --raio:8px;
-  --largura-menu:232px;
-  --altura-topo:56px;
-  --sombra:0 1px 2px rgba(16,24,22,.06);
+  --raio:8px;          /* botões, campos, etiquetas pequenas */
+  --raio-grande:12px;  /* cartões, quadros e tabelas */
+  --largura-menu:240px;
+  --altura-topo:60px;
+  --sombra:0 1px 2px rgba(20,32,46,.05);
 }
 
 *{box-sizing:border-box;margin:0;padding:0}
@@ -53,7 +63,7 @@ body{
   min-height:100vh;
 }
 
-h1{font-size:22px;font-weight:600;line-height:1.3}
+h1{font-size:26px;font-weight:600;line-height:1.25;letter-spacing:-.01em}
 h2{font-size:17px;font-weight:600}
 a{color:var(--destaque)}
 :focus-visible{outline:2px solid var(--destaque);outline-offset:2px}
@@ -65,36 +75,40 @@ a{color:var(--destaque)}
 .icones-ocultos{position:absolute}
 .ico{width:18px;height:18px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 
-/* ---------- Menu lateral ---------- */
+/* ---------- Menu lateral (escuro) ---------- */
 .menu{
   position:fixed;inset:0 auto 0 0;width:var(--largura-menu);
-  background:var(--superficie);border-right:1px solid var(--borda);
-  padding:var(--esp-4) var(--esp-3);
+  background:var(--menu-fundo);color:var(--menu-item);
+  padding:var(--esp-5) var(--esp-3) var(--esp-4);
   display:flex;flex-direction:column;gap:2px;
   overflow-y:auto;z-index:20;
 }
-/* marca (ícone verde + "Central Financeira" + "CRV · Rubi"): a mesma no menu e na entrada */
+/* marca (quadrado verde + "Central Financeira" + "CRV · Rubi"): a mesma no menu e na entrada */
 .marca{display:flex;align-items:center;gap:var(--esp-3)}
 .marca-icone{
   display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
-  width:34px;height:34px;border-radius:var(--raio);background:var(--destaque);color:#fff;
+  width:36px;height:36px;border-radius:var(--raio);background:var(--destaque);color:#fff;
 }
 .marca-icone .ico{width:20px;height:20px;stroke-width:2.2}
 .marca-textos{display:flex;flex-direction:column;line-height:1.3}
-.menu-marca{padding:var(--esp-1) var(--esp-3) var(--esp-5)}
-.menu-marca-nome{font-weight:600;font-size:16px;color:var(--destaque)}
+.menu-marca{padding:0 var(--esp-3) var(--esp-5);margin-bottom:var(--esp-2);border-bottom:1px solid var(--menu-divisoria)}
+.menu-marca-nome{font-weight:600;font-size:16px;color:var(--texto)}
 .menu-marca-empresas{font-size:12px;color:var(--texto-fraco);letter-spacing:.04em}
+.menu .menu-marca-nome{color:#fff}
+.menu .menu-marca-empresas{color:var(--menu-item)}
 .menu-lista{display:flex;flex-direction:column;gap:2px}
 
 /* item de tela (link) e botão de grupo têm o mesmo desenho */
 .menu-item, .menu-grupo-botao{
   display:flex;align-items:center;gap:var(--esp-3);width:100%;
   padding:9px var(--esp-3);border-radius:var(--raio);
-  color:var(--texto-fraco);text-decoration:none;font:inherit;font-weight:500;text-align:left;
+  color:var(--menu-item);text-decoration:none;font:inherit;font-size:14px;font-weight:500;text-align:left;
   background:none;border:none;
 }
-.menu-item:hover, .menu-grupo-botao:hover:not(:disabled){background:var(--superficie-suave);color:var(--texto)}
-.menu-item.ativo{background:var(--destaque-claro);color:var(--destaque)}
+.menu-grupo-botao{color:var(--menu-grupo);font-weight:600}
+.menu-item:hover, .menu-grupo-botao:hover:not(:disabled){background:rgba(255,255,255,.06);color:#fff}
+.menu-item.ativo{background:var(--menu-ativo);color:#fff}
+.menu :focus-visible{outline-color:#fff}
 
 /* grupos: título com seta que gira quando abre; telas do grupo recuadas, sem ícone */
 .menu-grupo{margin-top:var(--esp-2)}
@@ -102,26 +116,24 @@ a{color:var(--destaque)}
 .menu-grupo-titulo{flex:1}
 .menu-seta{width:14px;height:14px;transition:transform .15s}
 .menu-grupo-botao[aria-expanded="true"] .menu-seta{transform:rotate(90deg)}
-.menu-grupo-botao:disabled{cursor:default;opacity:.7}
+.menu-grupo-botao:disabled{cursor:default;opacity:.75}
 .menu-grupo-telas{display:flex;flex-direction:column;gap:2px;margin-top:2px}
-.menu-subitem{padding-left:calc(var(--esp-3) + 18px + var(--esp-3));font-size:14px}
+.menu-subitem{padding-left:calc(var(--esp-3) + 18px + var(--esp-3))}
 
-/* etiqueta "em breve" dos grupos ainda sem telas */
+/* etiqueta "em breve" dos grupos ainda sem telas (translúcida no menu escuro) */
 .etiqueta-em-breve{
   font-size:11px;font-weight:600;letter-spacing:.03em;white-space:nowrap;
-  padding:1px 7px;border-radius:999px;
+  padding:1px 8px;border-radius:999px;
   background:var(--neutro-fundo);color:var(--neutro-texto);
 }
+.menu .etiqueta-em-breve{background:var(--menu-etiqueta);color:var(--menu-item)}
 
-/* rodapé do menu, separado por uma linha: Ajuda e o usuário com o Perfil */
+/* rodapé do menu, separado por uma linha: só a Ajuda */
 .menu-rodape{
   margin-top:auto;padding-top:var(--esp-3);
-  border-top:1px solid var(--borda);
+  border-top:1px solid var(--menu-divisoria);
   display:flex;flex-direction:column;gap:2px;
 }
-
-/* Sair: no rodapé do menu, embaixo do usuário, com o desenho de item do menu */
-.menu-sair{cursor:pointer}
 
 /* antes do login liberar: menu e telas escondidos, só a tela de entrada (css/telas.css) */
 body.travado .menu, body.travado .menu-fundo, body.travado .conteudo{display:none}
@@ -132,33 +144,46 @@ body.travado .menu, body.travado .menu-fundo, body.travado .conteudo{display:non
 /* fundo escuro atrás do menu quando ele abre por cima (celular) */
 .menu-fundo{display:none}
 
-/* ---------- Barra do topo (caminho da tela) ---------- */
+/* ---------- Barra do topo: caminho da tela à esquerda, conta à direita ---------- */
 .topo{
   position:sticky;top:0;z-index:10;
   height:var(--altura-topo);
   display:flex;align-items:center;gap:var(--esp-3);
-  padding:0 var(--esp-5);
-  background:rgba(245,247,246,.92);backdrop-filter:blur(6px);
-  border-bottom:1px solid var(--borda);
+  padding:0 var(--esp-6);
+  background:rgba(243,245,248,.92);backdrop-filter:blur(6px);
 }
 .botao.menu-abrir{display:none}       /* o ☰ só aparece no celular */
-.caminho{display:flex;align-items:center;gap:var(--esp-2);font-size:14px;min-width:0}
+.caminho{display:flex;align-items:center;gap:var(--esp-2);font-size:13px;min-width:0;color:var(--texto-fraco)}
 .caminho-grupo{color:var(--texto-fraco)}
 .caminho-separador{color:var(--borda-forte)}
-.caminho-atual{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.caminho-atual{color:var(--texto-fraco);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-/* usuário no rodapé do menu: nome à esquerda, Perfil à direita */
-.usuario{
-  display:flex;align-items:center;justify-content:space-between;gap:var(--esp-3);
-  padding:9px var(--esp-3);font-size:14px;
+/* conta: bolinha com as iniciais; abre um menu pequeno com nome, papel, Perfil e Sair */
+.conta{position:relative;margin-left:auto}
+.conta-botao{
+  display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;
+  background:var(--menu-ativo);color:#fff;border:none;cursor:pointer;
+  font:inherit;font-size:13px;font-weight:600;letter-spacing:.02em;
 }
-.usuario-nome{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.usuario-perfil{text-decoration:none;font-weight:500}
-.usuario-perfil:hover, .usuario-perfil.ativo{text-decoration:underline}
+.conta-botao:hover{filter:brightness(1.15)}
+.conta-menu{
+  position:absolute;right:0;top:calc(100% + var(--esp-2));min-width:220px;
+  background:var(--superficie);border:1px solid var(--borda);border-radius:var(--raio-grande);
+  box-shadow:0 8px 24px rgba(20,32,46,.14);padding:var(--esp-2);z-index:30;
+}
+.conta-dados{padding:var(--esp-2) var(--esp-3) var(--esp-3);border-bottom:1px solid var(--borda);margin-bottom:var(--esp-1)}
+.conta-nome{font-weight:600;overflow-wrap:anywhere}
+.conta-papel{font-size:13px;color:var(--texto-fraco)}
+.conta-opcao{
+  display:block;width:100%;padding:8px var(--esp-3);border-radius:var(--raio);
+  font:inherit;font-size:14px;text-align:left;color:var(--texto);text-decoration:none;
+  background:none;border:none;cursor:pointer;
+}
+.conta-opcao:hover, .conta-opcao.ativo{background:var(--superficie-suave)}
 
 /* ---------- Área das telas ---------- */
 .conteudo{margin-left:var(--largura-menu);min-height:100vh}
-main{padding:var(--esp-6) var(--esp-5);max-width:1180px}
+main{padding:var(--esp-2) var(--esp-6) var(--esp-6);max-width:1240px}
 
 /* ---------- Botões ---------- */
 .botao{
@@ -191,11 +216,11 @@ main{padding:var(--esp-6) var(--esp-5);max-width:1180px}
 /* ---------- Celular: menu vira gaveta por cima da tela ---------- */
 @media (max-width:760px){
   .menu{transform:translateX(-100%);transition:transform .2s;box-shadow:none}
-  body.menu-aberto .menu{transform:none;box-shadow:0 0 24px rgba(0,0,0,.18)}
-  body.menu-aberto .menu-fundo{display:block;position:fixed;inset:0;background:rgba(16,24,22,.35);z-index:15}
+  body.menu-aberto .menu{transform:none;box-shadow:0 0 24px rgba(0,0,0,.25)}
+  body.menu-aberto .menu-fundo{display:block;position:fixed;inset:0;background:rgba(15,42,68,.45);z-index:15}
   .botao.menu-abrir{display:inline-flex}
   .conteudo{margin-left:0}
   .topo{padding:0 var(--esp-3)}
-  main{padding:var(--esp-5) var(--esp-4)}
-  h1{font-size:19px}
+  main{padding:var(--esp-2) var(--esp-4) var(--esp-5)}
+  h1{font-size:21px}
 }

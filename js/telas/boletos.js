@@ -152,7 +152,8 @@ function montaAreaBol(){
   campo.setAttribute('aria-label', 'Buscar na aba');
   campo.addEventListener('input', () => { telaBol.busca = campo.value; desenhaAbaBol(); });
   const tabela = criaCom('table', 'tabela tabela-boletos', [cria('thead'), cria('tbody'), cria('tfoot')]);
-  area.replaceChildren(cartoes, abasEl, criaCom('div', 'barra-busca', [campo]), criaCom('div', 'tabela-caixa', [tabela]));
+  // abas, busca e tabela dentro do mesmo quadro (o mesmo desenho de js/telas/resultado.js)
+  area.replaceChildren(cartoes, criaCom('div', 'quadro-tabela', [abasEl, criaCom('div', 'barra-busca', [campo]), criaCom('div', 'tabela-caixa', [tabela])]));
   desenhaAbaBol();
 }
 

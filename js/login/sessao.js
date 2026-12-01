@@ -3,7 +3,7 @@
    Sem login → tela de entrada. Com login → lê o cadastro usuarios/{uid}
    (cria se ainda não existe), grava o ultimoAcesso e acompanha o cadastro
    ao vivo:
-     liberado   → abre o site (menu e telas) com o nome no rodapé;
+     liberado   → abre o site (menu e telas) com a conta no topo;
      aguardando → só "Aguardando liberação do administrador";
      bloqueado  → só "Acesso bloqueado".
    Se o adm bloquear alguém com o site aberto, a página recarrega e a
@@ -28,7 +28,7 @@ function marcaPermissoes(cadastro){
   return JSON.stringify([cadastro.papel, cadastro.permissoes || null]);
 }
 
-// Abre o site para quem está liberado: some a entrada, aparece o menu com o nome no rodapé,
+// Abre o site para quem está liberado: some a entrada, aparece o menu e a conta no topo,
 // só com as telas e empresas que a pessoa pode usar (js/login/permissoes.js).
 // Se o adm mudar o papel ou as permissões com o site aberto, a página recarrega
 // (como no bloqueio): nada do que estava aberto sobra com a permissão antiga.
@@ -44,7 +44,7 @@ function liberaSite(cadastro){
     if(telaPermitida('dda-ret')) carregaControleNsaRet();   // NSAs usados no Firestore (só depois do login)
     aplicaPermissoesMenu();
   }
-  document.getElementById('usuarioNome').textContent = cadastro.nome || '';
+  mostraContaTopo(cadastro);   // bolinha com as iniciais e o menu da conta (js/telas/conta-topo.js)
   mostraPerfil(cadastro);
   ajustaTelaUsuarios(cadastro, firebaseConectado().auth.currentUser.uid);   // só o adm vê a Administração
   ajustaTelaHistorico(cadastro);

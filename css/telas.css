@@ -1,18 +1,29 @@
 /* =====================================================================
    PEÇAS DAS TELAS
-   Cabeçalho de tela, caixas de envio de arquivo, cartões de resumo,
-   abas, tabela de resultado e etiquetas de status. Usa só as variáveis
+   Cabeçalho de tela (título e etiquetas do banco e da empresa), caixas
+   de envio de arquivo, cartões de resumo numa linha, quadro com abas,
+   busca e tabela, e etiquetas de status. Usa só as variáveis
    de css/base.css. As telas (js/telas/) montam estas peças.
    ===================================================================== */
 
-/* ---------- Cabeçalho de cada tela ---------- */
+/* ---------- Cabeçalho de cada tela ----------
+   O caminho ("Conferências › Conferência DDA") fica na barra do topo, logo acima;
+   aqui vêm o título grande, as etiquetas do banco e da empresa escolhidos e a descrição. */
 .tela-cabecalho{margin-bottom:var(--esp-5)}
-.sobretitulo{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--texto-fraco)}
-.tela-descricao{margin-top:var(--esp-1);color:var(--texto-fraco);max-width:720px}
+.tela-titulo-linha{display:flex;flex-wrap:wrap;align-items:center;gap:var(--esp-2) var(--esp-3)}
+.etiquetas-tela{display:flex;flex-wrap:wrap;gap:var(--esp-2)}
+.etiquetas-tela:empty{display:none}
+.etiqueta-tela{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:13px;font-weight:500;white-space:nowrap;
+  padding:3px 12px;border-radius:999px;
+  background:var(--superficie);border:1px solid var(--borda);color:var(--texto);
+}
+.tela-descricao{margin-top:var(--esp-2);color:var(--texto-fraco);max-width:760px}
 
 /* bloco branco genérico (área de envio, tabela, texto da Ajuda) */
 .bloco{
-  background:var(--superficie);border:1px solid var(--borda);border-radius:var(--raio);
+  background:var(--superficie);border:1px solid var(--borda);border-radius:var(--raio-grande);
   padding:var(--esp-5);box-shadow:var(--sombra);
 }
 .bloco + .bloco, .bloco + .mensagem, .mensagem + .bloco{margin-top:var(--esp-4)}
@@ -41,7 +52,7 @@
 .envios{display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:var(--esp-4)}
 .caixa-envio{
   position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:var(--esp-1);
-  padding:var(--esp-5);border:1.5px dashed var(--borda-forte);border-radius:var(--raio);
+  padding:var(--esp-5);border:1.5px dashed var(--borda-forte);border-radius:var(--raio-grande);
   background:var(--superficie-suave);cursor:pointer;
 }
 .caixa-envio:hover,.caixa-envio.arrastando{border-color:var(--destaque);background:var(--destaque-claro)}
@@ -78,17 +89,20 @@
 
 .acoes{display:flex;flex-wrap:wrap;gap:var(--esp-3);margin-top:var(--esp-4)}
 
-/* ---------- Cartões de resumo (quantidade e total de cada status) ---------- */
-.cartoes{display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:var(--esp-3)}
+/* ---------- Cartões de resumo (quantidade e total de cada status) ----------
+   Todos numa linha só (dividem a largura); o primeiro (o "ok") tem uma faixa verde no topo. */
+.cartoes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(150px, 1fr);gap:var(--esp-3);overflow-x:auto;padding-bottom:2px}
 .cartao{
+  position:relative;overflow:hidden;
   display:flex;flex-direction:column;align-items:flex-start;text-align:left;font:inherit;color:inherit;cursor:pointer;
-  background:var(--superficie);border:1px solid var(--borda);border-top:4px solid var(--cor, var(--borda-forte));
-  border-radius:var(--raio);padding:var(--esp-3) var(--esp-4);box-shadow:var(--sombra);
+  background:var(--superficie);border:1px solid var(--borda);
+  border-radius:var(--raio-grande);padding:var(--esp-4);box-shadow:var(--sombra);
 }
-.cartao:hover{border-color:var(--cor, var(--borda-forte))}
-.cartao.ativo{background:var(--cor-fundo, var(--superficie));border-color:var(--cor, var(--borda-forte))}
+.cartao:first-child::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--destaque)}
+.cartao:hover{border-color:var(--borda-forte)}
+.cartao.ativo{border-color:var(--cor, var(--borda-forte));box-shadow:0 0 0 1px var(--cor, var(--borda-forte))}
 .cartao-nome{font-size:13px;font-weight:500;color:var(--texto-fraco)}
-.cartao-qtd{font-family:var(--fonte-numeros);font-size:24px;font-weight:600;color:var(--cor, var(--texto))}
+.cartao-qtd{font-family:var(--fonte-numeros);font-size:26px;font-weight:600;line-height:1.3;margin-top:var(--esp-1);color:var(--cor, var(--texto))}
 .cartao-total{font-family:var(--fonte-numeros);font-size:14px;color:var(--texto-fraco)}
 
 /* cada status aponta para a sua cor; cartões, abas e etiquetas usam --cor e --cor-fundo */
@@ -101,24 +115,33 @@
 .st-compoe{--cor:var(--grupo-texto); --cor-fundo:var(--compoe-fundo)}
 
 /* ---------- Abas ---------- */
-.abas{display:flex;gap:var(--esp-1);border-bottom:1px solid var(--borda);overflow-x:auto;margin-top:var(--esp-5)}
+/* aba ativa: etiqueta verde clara (a cor do status fica na bolinha da quantidade) */
+.abas{display:flex;gap:var(--esp-1);border-bottom:1px solid var(--borda);overflow-x:auto;margin-top:var(--esp-5);padding-bottom:var(--esp-2)}
 .aba{
   font:inherit;font-size:14px;font-weight:500;white-space:nowrap;
-  padding:10px var(--esp-4);border:none;background:none;cursor:pointer;
-  color:var(--texto-fraco);border-bottom:2px solid transparent;margin-bottom:-1px;
+  padding:7px var(--esp-3);border:none;border-radius:var(--raio);background:none;cursor:pointer;
+  color:var(--texto-fraco);
 }
-.aba:hover{color:var(--texto)}
-.aba[aria-selected="true"]{color:var(--cor, var(--destaque));border-bottom-color:var(--cor, var(--destaque))}
-.aba-qtd{font-family:var(--fonte-numeros);font-size:12px;margin-left:6px;padding:1px 6px;border-radius:10px;background:var(--cor-fundo, var(--neutro-fundo))}
+.aba:hover{color:var(--texto);background:var(--superficie-suave)}
+.aba[aria-selected="true"]{color:var(--destaque-escuro);background:var(--destaque-claro);font-weight:600}
+.aba-qtd{font-family:var(--fonte-numeros);font-size:12px;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--cor-fundo, var(--neutro-fundo));color:var(--cor, var(--neutro-texto))}
+
+/* ---------- Quadro do resultado: abas, busca e tabela dentro da mesma moldura ---------- */
+.quadro-tabela{
+  margin-top:var(--esp-5);background:var(--superficie);border:1px solid var(--borda);
+  border-radius:var(--raio-grande);box-shadow:var(--sombra);overflow:hidden;
+}
+.quadro-tabela .abas{margin-top:0;padding:var(--esp-3) var(--esp-3) var(--esp-2)}
+.quadro-tabela .tabela-caixa{border:none;border-radius:0}
 
 /* ---------- Busca (entre as abas e a tabela) ---------- */
-.barra-busca{background:var(--superficie);border:1px solid var(--borda);border-top:none;padding:var(--esp-3)}
+.barra-busca{background:var(--superficie);padding:var(--esp-3);border-bottom:1px solid var(--borda)}
 .campo-busca{width:100%;max-width:420px}
 
 /* ---------- Tabela de resultado ---------- */
-.tabela-caixa{overflow-x:auto;background:var(--superficie);border:1px solid var(--borda);border-top:none;border-radius:0 0 var(--raio) var(--raio)}
-/* tabela sem abas em cima (DDA → .RET): borda e cantos completos */
-.tabela-caixa.tabela-solta{border-top:1px solid var(--borda);border-radius:var(--raio)}
+.tabela-caixa{overflow-x:auto;background:var(--superficie);border:1px solid var(--borda);border-top:none;border-radius:0 0 var(--raio-grande) var(--raio-grande)}
+/* tabela sem abas em cima (DDA → .RET, Administração): borda e cantos completos */
+.tabela-caixa.tabela-solta{border-top:1px solid var(--borda);border-radius:var(--raio-grande)}
 /* DDA → .RET: lista vermelha "Fora do arquivo" (um motivo por linha) e linha com aviso (borda amarela) */
 .lista-fora{margin-top:var(--esp-4)}
 .lista-fora-titulo{font-size:15px;font-weight:600;color:var(--alerta-texto);margin-bottom:var(--esp-2)}
@@ -127,13 +150,13 @@
 .tabela .motivo-fora + .motivo-fora{margin-top:var(--esp-1)}
 .tabela tr.linha-aviso td:first-child{box-shadow:inset 4px 0 0 var(--aviso-texto)}
 /* DDA → .RET: lista amarela "Atenção antes de importar" e lista (fechada) de fornecedores novos */
-.lista-atencao{margin-top:var(--esp-4);padding:var(--esp-4);border-radius:var(--raio);background:var(--aviso-fundo);border:1px solid var(--aviso-texto)}
+.lista-atencao{margin-top:var(--esp-4);padding:var(--esp-4);border-radius:var(--raio-grande);background:var(--aviso-fundo);border:1px solid var(--aviso-texto)}
 .lista-atencao-titulo{font-size:15px;font-weight:600;color:var(--aviso-texto)}
 .lista-atencao-resumo{margin:var(--esp-1) 0 var(--esp-3);color:var(--aviso-texto);font-size:13px}
 .tabela .atencao-tipo{font-weight:600;color:var(--aviso-texto)}
 #retAtencao > .checagens{margin-top:var(--esp-4)}
 #retMemoriaAviso:not([hidden]){margin-top:var(--esp-3)}
-.lista-novos{margin-top:var(--esp-4);padding:var(--esp-3) var(--esp-4);border:1px solid var(--borda);border-radius:var(--raio);background:var(--superficie)}
+.lista-novos{margin-top:var(--esp-4);padding:var(--esp-3) var(--esp-4);border:1px solid var(--borda);border-radius:var(--raio-grande);background:var(--superficie)}
 .lista-novos-titulo{cursor:pointer;font-weight:600}
 .lista-novos-texto{margin:var(--esp-2) 0;color:var(--texto-fraco);font-size:13px}
 .lista-novos .acoes{margin-bottom:var(--esp-3)}
@@ -144,7 +167,7 @@
 .confirma-memoria-texto{color:var(--aviso-texto);font-weight:500;margin-bottom:var(--esp-2)}
 .confirma-memoria .acoes{margin:0}
 /* DDA → .RET: geração (NSA, botões e o arquivo montado, só para ver) */
-.bloco-gerar{margin-top:var(--esp-5);padding:var(--esp-4);border:1px solid var(--borda);border-radius:var(--raio);background:var(--superficie)}
+.bloco-gerar{margin-top:var(--esp-5);padding:var(--esp-5);border:1px solid var(--borda);border-radius:var(--raio-grande);background:var(--superficie)}
 .bloco-gerar-titulo{font-size:15px;font-weight:600;margin-bottom:var(--esp-3)}
 .bloco-gerar-escolhas{align-items:flex-end;margin-bottom:0}
 .campo-nsa{min-width:0;width:200px}
@@ -167,8 +190,8 @@
 .tabela .vazio{text-align:center;color:var(--texto-fraco);padding:var(--esp-5)}
 .tabela{width:100%;border-collapse:collapse;font-size:14px}
 .tabela th{
-  text-align:left;font-size:12px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;
-  color:var(--texto-fraco);background:var(--superficie-suave);
+  text-align:left;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--texto-fraco);background:var(--superficie);
   padding:10px var(--esp-3);border-bottom:1px solid var(--borda);white-space:nowrap;
 }
 .tabela td{padding:10px var(--esp-3);border-bottom:1px solid var(--borda);vertical-align:top}
@@ -179,12 +202,12 @@
 /* etiqueta de status dentro da tabela */
 .etiqueta{
   display:inline-block;font-size:12px;font-weight:600;white-space:nowrap;
-  padding:2px 8px;border-radius:10px;background:var(--cor-fundo);color:var(--cor);
+  padding:2px 10px;border-radius:999px;background:var(--cor-fundo);color:var(--cor);
 }
 
 /* ---------- Código de barras (as duas conferências da tela) ---------- */
 /* abas do topo da tela (Um relatório | Relatório contra relatório) */
-.abas-tela{margin:0 0 var(--esp-4)}
+.abas-tela{margin:0 0 var(--esp-4);border-bottom:none;padding-bottom:0}
 .bloco-intro{color:var(--texto-fraco);margin-bottom:var(--esp-4)}
 #cbResultado:not([hidden]),#rrResultado:not([hidden]){margin-top:var(--esp-5)}
 /* cada lado do relatório contra relatório: seletor da empresa em cima da caixa */
@@ -236,21 +259,22 @@
 @media (max-width:760px){
   .bloco{padding:var(--esp-4)}
   .caixa-envio{padding:var(--esp-4)}
-  .cartoes{grid-template-columns:repeat(2, 1fr)}
+  .cartoes{grid-auto-flow:row;grid-template-columns:repeat(2, 1fr)}
   .cartao-qtd{font-size:20px}
   .acoes .botao{flex:1}
 }
 
 /* ---------- Entrada (antes de tudo) e Perfil ---------- */
 /* caixa branca no meio da tela, com a marca em cima; as abas Entrar / Criar conta usam .abas/.aba */
-.entrada{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:var(--esp-5) var(--esp-4)}
+/* fundo marinho (a cor do menu) e a caixa branca com a marca verde */
+.entrada{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:var(--esp-5) var(--esp-4);background:var(--menu-fundo)}
 .entrada-caixa{
   width:100%;max-width:400px;background:var(--superficie);border:1px solid var(--borda);
-  border-radius:var(--raio);padding:var(--esp-6) var(--esp-5);box-shadow:var(--sombra);
+  border-radius:var(--raio-grande);padding:var(--esp-6) var(--esp-5);box-shadow:0 12px 40px rgba(0,0,0,.25);
 }
 .entrada-marca{justify-content:center;margin-bottom:var(--esp-5)}
 .entrada-carregando{color:var(--texto-fraco)}
-.abas-entrada{margin:0 0 var(--esp-5);overflow:visible} /* só 2 abas: sem barra de rolagem */
+.abas-entrada{margin:0 0 var(--esp-5);overflow:visible;border-bottom:none;padding:var(--esp-1);background:var(--superficie-suave);border-radius:var(--raio)} /* só 2 abas: sem barra de rolagem */
 .abas-entrada .aba{flex:1}
 .entrada-form{display:flex;flex-direction:column;gap:var(--esp-4)}
 .entrada-form .campo{min-width:0}
@@ -290,10 +314,10 @@ body:not(.eh-adm) .so-adm{display:none}
 /* ---------- Confirmação na tela (<dialog>) ---------- */
 .confirmacao{
   max-width:420px;margin:auto;padding:var(--esp-5);
-  border:1px solid var(--borda);border-radius:var(--raio);
-  background:var(--superficie);color:var(--texto);box-shadow:0 8px 32px rgba(16,24,22,.2);
+  border:1px solid var(--borda);border-radius:var(--raio-grande);
+  background:var(--superficie);color:var(--texto);box-shadow:0 8px 32px rgba(15,42,68,.2);
 }
-.confirmacao::backdrop{background:rgba(16,24,22,.4)}
+.confirmacao::backdrop{background:rgba(15,42,68,.45)}
 .confirmacao p{font-weight:600}
 .confirmacao .acoes{justify-content:flex-end}
 .botao-alerta{background:var(--alerta-texto);border-color:var(--alerta-texto);color:#fff}
@@ -310,7 +334,7 @@ body:not(.eh-adm) .so-adm{display:none}
 .usuarios-permissoes{margin-top:var(--esp-4);border-left:4px solid var(--destaque)}
 .usuarios-permissoes h2{margin-bottom:var(--esp-1)}
 .permissoes-colunas{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--esp-4);margin-top:var(--esp-3)}
-.permissoes-colunas fieldset{border:1px solid var(--borda);border-radius:var(--raio);padding:var(--esp-3) var(--esp-4)}
+.permissoes-colunas fieldset{border:1px solid var(--borda);border-radius:var(--raio-grande);padding:var(--esp-3) var(--esp-4)}
 .permissoes-colunas legend{font-size:13px;font-weight:600;color:var(--texto-fraco);padding:0 var(--esp-1)}
 .permissao-item{display:flex;align-items:center;gap:var(--esp-2);padding:var(--esp-1) 0;cursor:pointer}
 .permissao-item input{accent-color:var(--destaque);width:16px;height:16px}

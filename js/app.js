@@ -49,7 +49,7 @@ const MENU = [
   ]},
 ];
 
-// Telas do rodapé do menu, separadas da lista principal. O Perfil abre pelo nome do usuário.
+// Telas do rodapé do menu, separadas da lista principal. O Perfil abre pela conta no topo (js/telas/conta-topo.js).
 const MENU_RODAPE = [
   { tela: 'ajuda', titulo: 'Ajuda', icone: 'i-ajuda' },
 ];
@@ -229,7 +229,7 @@ function mostraCaminho(t){
 // (para o item ativo ficar à vista) e escreve o caminho no topo.
 function mostraTela(nome){
   document.querySelectorAll('section.tela').forEach(s => { s.hidden = s.id !== 'tela-' + nome; });
-  document.querySelectorAll('.menu [data-tela]').forEach(item => {
+  document.querySelectorAll('.menu [data-tela], .conta [data-tela]').forEach(item => {
     const ativo = item.dataset.tela === nome;
     item.classList.toggle('ativo', ativo);
     if(ativo) item.setAttribute('aria-current', 'page'); else item.removeAttribute('aria-current');

@@ -164,27 +164,34 @@
     </span>
   </div>
   <div class="menu-lista" id="menuLista"></div>
-  <!-- rodapé separado: Ajuda (entra pelo js/app.js), o usuário com o Perfil e o Sair
-       (o nome é escrito pelo js/login/sessao.js) -->
-  <div class="menu-rodape" id="menuRodape">
-    <div class="usuario">
-      <span class="usuario-nome" id="usuarioNome"></span>
-      <a href="#perfil" class="usuario-perfil" data-tela="perfil">Perfil</a>
-    </div>
-    <button type="button" class="menu-item menu-sair" id="menuSair">Sair</button>
-  </div>
+  <!-- rodapé separado: só a Ajuda (entra pelo js/app.js). Perfil e Sair ficam na conta, no topo. -->
+  <div class="menu-rodape" id="menuRodape"></div>
 </nav>
 <div class="menu-fundo" id="menuFundo"></div>
 
 <div class="conteudo">
 
-  <!-- Topo: botão do menu (só no celular) e o caminho da tela ("Conferências › Conferência DDA"),
-       escrito pelo js/app.js a partir da lista MENU -->
+  <!-- Topo: botão do menu (só no celular), o caminho da tela ("Conferências › Conferência DDA"),
+       escrito pelo js/app.js a partir da lista MENU, e à direita a conta: a bolinha com as iniciais
+       abre um menu pequeno com o nome, o papel, Perfil e Sair (js/telas/conta-topo.js) -->
   <header class="topo">
     <button type="button" class="botao botao-icone menu-abrir" id="menuAbrir" aria-controls="menu" aria-expanded="false" aria-label="Abrir menu">
       <svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg>
     </button>
     <nav class="caminho" id="caminho" aria-label="Você está em"></nav>
+    <div class="conta" id="conta">
+      <button type="button" class="conta-botao" id="contaBotao" aria-haspopup="true" aria-expanded="false" aria-controls="contaMenu" aria-label="Conta">
+        <span id="contaIniciais" aria-hidden="true"></span>
+      </button>
+      <div class="conta-menu" id="contaMenu" hidden>
+        <div class="conta-dados">
+          <p class="conta-nome" id="contaNome"></p>
+          <p class="conta-papel" id="contaPapel"></p>
+        </div>
+        <a href="#perfil" class="conta-opcao" id="contaPerfil" data-tela="perfil">Perfil</a>
+        <button type="button" class="conta-opcao" id="menuSair">Sair</button>
+      </div>
+    </div>
   </header>
 
   <main>
@@ -192,7 +199,6 @@
     <!-- ===================== INÍCIO ===================== -->
     <section class="tela" id="tela-inicio" aria-labelledby="titulo-inicio" hidden>
       <header class="tela-cabecalho">
-        <p class="sobretitulo">CRV · Rubi</p>
         <h1 id="titulo-inicio">Central Financeira</h1>
         <p class="tela-descricao">Conferências e arquivos bancários. Os arquivos são lidos só neste navegador: nenhuma planilha, PDF ou boleto é enviado para servidor.</p>
       </header>
@@ -205,8 +211,11 @@
     <!-- ===================== CONFERÊNCIA DDA ===================== -->
     <section class="tela" id="tela-conferencia-dda" aria-labelledby="titulo-conferencia-dda" hidden>
       <header class="tela-cabecalho">
-        <p class="sobretitulo">DDA do banco × relatório do sistema</p>
-        <h1 id="titulo-conferencia-dda">Conferência DDA</h1>
+        <div class="tela-titulo-linha">
+          <h1 id="titulo-conferencia-dda">Conferência DDA</h1>
+          <!-- banco e empresa escolhidos, em etiquetas (js/telas/cabecalho.js lê os seletores) -->
+          <div class="etiquetas-tela" data-seletores="ddaBanco ddaEmpresa" aria-live="polite"></div>
+        </div>
         <p class="tela-descricao">Escolha o banco e a empresa, envie o DDA do banco e o relatório de títulos a pagar do sistema.</p>
       </header>
       <div class="bloco">
@@ -297,7 +306,6 @@
     <!-- ===================== CÓDIGO DE BARRAS ===================== -->
     <section class="tela" id="tela-codigo-barras" aria-labelledby="titulo-codigo-barras" hidden>
       <header class="tela-cabecalho">
-        <p class="sobretitulo">Relatório do sistema</p>
         <h1 id="titulo-codigo-barras">Código de barras</h1>
         <p class="tela-descricao">Confere o código de barras lançado no sistema e procura títulos lançados em duas empresas.</p>
       </header>
@@ -385,8 +393,11 @@
     <!-- ===================== CONFERÊNCIA DE BOLETOS ===================== -->
     <section class="tela" id="tela-conferencia-boletos" aria-labelledby="titulo-conferencia-boletos" hidden>
       <header class="tela-cabecalho">
-        <p class="sobretitulo">DDA × títulos com linha digitável</p>
-        <h1 id="titulo-conferencia-boletos">Conferência de boletos</h1>
+        <div class="tela-titulo-linha">
+          <h1 id="titulo-conferencia-boletos">Conferência de boletos</h1>
+          <!-- banco e empresa escolhidos, em etiquetas (js/telas/cabecalho.js lê os seletores) -->
+          <div class="etiquetas-tela" data-seletores="bolEmpresa" data-banco-fixo="Itaú" aria-live="polite"></div>
+        </div>
         <p class="tela-descricao">Pareia cada título do sistema com o boleto do DDA do Itaú e só libera a linha digitável conferida.</p>
       </header>
       <div class="bloco">
@@ -434,8 +445,11 @@
     <!-- ===================== DDA → .RET ===================== -->
     <section class="tela" id="tela-dda-ret" aria-labelledby="titulo-dda-ret" hidden>
       <header class="tela-cabecalho">
-        <p class="sobretitulo">Arquivo de retorno</p>
-        <h1 id="titulo-dda-ret">DDA → .RET</h1>
+        <div class="tela-titulo-linha">
+          <h1 id="titulo-dda-ret">DDA → .RET</h1>
+          <!-- banco e empresa escolhidos, em etiquetas (js/telas/cabecalho.js lê os seletores) -->
+          <div class="etiquetas-tela" data-seletores="retEmpresa" data-banco-fixo="Itaú" aria-live="polite"></div>
+        </div>
         <p class="tela-descricao">Monta o arquivo .RET a partir do DDA do Itaú, sem alterar nenhum dado: só copia o que veio do banco, confere e bloqueia o que não fechar.</p>
       </header>
       <div class="bloco">
@@ -530,7 +544,6 @@
     <!-- ===================== AJUDA ===================== -->
     <section class="tela" id="tela-ajuda" aria-labelledby="titulo-ajuda" hidden>
       <header class="tela-cabecalho">
-        <p class="sobretitulo">Como usar</p>
         <h1 id="titulo-ajuda">Ajuda</h1>
       </header>
       <div class="bloco texto">
@@ -614,7 +627,6 @@
          recusam a leitura). Desenhada pelo js/telas/usuarios.js. -->
     <section class="tela" id="tela-usuarios" aria-labelledby="titulo-usuarios" hidden>
       <header class="tela-cabecalho">
-        <p class="sobretitulo">Administração</p>
         <h1 id="titulo-usuarios">Usuários</h1>
         <p class="tela-descricao">Libere quem criou conta, bloqueie quem não deve mais entrar e corrija o nome.
            O login (embaixo do nome) é a conta de verdade e não muda: confira por ele quem é quem.</p>
@@ -663,7 +675,6 @@
          Só para o adm (as regras recusam a leitura para os outros). Desenhada pelo js/telas/historico.js. -->
     <section class="tela" id="tela-historico" aria-labelledby="titulo-historico" hidden>
       <header class="tela-cabecalho">
-        <p class="sobretitulo">Administração</p>
         <h1 id="titulo-historico">Histórico</h1>
         <p class="tela-descricao">Quem conferiu o quê: tela, banco, empresa e quantos itens em cada aba.
            Nenhum fornecedor, código de barras ou valor é gravado.</p>
@@ -685,7 +696,6 @@
          Os .RET baixados (coleção controleRet do Firestore). Desenhada pelo js/telas/controle-ret.js. -->
     <section class="tela" id="tela-controle-ret" aria-labelledby="titulo-controle-ret" hidden>
       <header class="tela-cabecalho">
-        <p class="sobretitulo">Administração</p>
         <h1 id="titulo-controle-ret">Controle do .RET</h1>
         <p class="tela-descricao">Cada .RET baixado: quem, quando, empresa, NSA, quantos boletos e o SHA-256 do .RET e do DDA
            (para conferir com a aba Controle do Excel). O total em R$ não é gravado.</p>
@@ -706,7 +716,6 @@
     <!-- ===================== PERFIL ===================== -->
     <section class="tela" id="tela-perfil" aria-labelledby="titulo-perfil" hidden>
       <header class="tela-cabecalho">
-        <p class="sobretitulo">Conta</p>
         <h1 id="titulo-perfil">Perfil</h1>
       </header>
       <!-- preenchido pelo js/telas/perfil.js com o cadastro de quem entrou -->
@@ -798,6 +807,8 @@
 <script src="js/telas/entrada.js"></script>
 <script src="js/telas/perfil.js"></script>
 <script src="js/telas/confirmacao.js"></script>
+<script src="js/telas/conta-topo.js"></script>
+<script src="js/telas/cabecalho.js"></script>
 <script src="js/telas/usuarios.js"></script>
 <script src="js/telas/historico.js"></script>
 <script src="js/telas/controle-ret.js"></script>

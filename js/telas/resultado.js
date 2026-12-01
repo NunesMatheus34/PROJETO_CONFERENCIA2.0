@@ -52,7 +52,8 @@ function ligaResultado(opcoes){
   const thead = cria('thead'), tbody = cria('tbody'), tfoot = cria('tfoot');
   tabela.append(thead, tbody, tfoot);
   caixaTabela.append(tabela);
-  area.append(cartoes, abas, barra, caixaTabela);
+  // abas, busca e tabela dentro do mesmo quadro (moldura branca); os cartões ficam acima, numa linha
+  area.append(cartoes, criaCom('div', 'quadro-tabela', [abas, barra, caixaTabela]));
 
   campo.addEventListener('input', () => { textoBusca = campo.value; desenhaTabela(); });
 
