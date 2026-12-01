@@ -125,6 +125,8 @@
 <script src="../js/login/cadastro.js"></script>
 <script src="../js/login/usuarios.js"></script>
 <script src="../js/login/aviso-geral.js"></script>
+<!-- legendas da Ajuda (só as funções; a página de testes não tem as listas da Ajuda) -->
+<script src="../js/telas/ajuda.js"></script>
 
 <script>
 /* ---------------------------------------------------------------------
@@ -2118,6 +2120,26 @@ async function rodaTestes(){
     confere('.RET com 2 lotes (como o do banco) → lê os 2 lotes; trailers vazios acusam', dois.lotes.length === 2 && !dois.ok && dois.itens[0].itens.some(e => /trailer do lote 0001 diz/.test(e)), dois.itens[0].itens.slice(0, 2).join(' / '));
     const pdfDois = verificaRet(modeloRetFicticio([crvMatriz, crvFilial]), { boletos: [], empresaCnpj: '' });
     confere('PDF (sem CNPJ) com .RET de 2 lotes → comparação não feita, com o motivo', !pdfDois.comparou && pdfDois.itens.some(i => i.titulo === 'Comparação com o DDA não feita'));
+  });
+
+  // ---------- Ajuda: as legendas saem das mesmas listas de status da tela e do Excel ----------
+  await teste('Ajuda: legendas de cores geradas dos status do código', () => {
+    const legendas = legendasDaAjuda();
+    confere('6 legendas: DDA, Código de barras, Relatório contra relatório, Boletos, .RET e Cadastro', legendas.length === 6,
+      legendas.map(l => l.id).join(', '));
+    const ruins = legendas.flatMap(l => l.status.filter(st => !st.nome || !CORES_STATUS[st.cor] || !st.ajuda).map(st => `${l.id}: ${st.nome}`));
+    confere('Todo status tem nome, uma cor que existe no Excel (CORES_STATUS) e explicação', ruins.length === 0, ruins.join(' · '));
+    confere('Legenda do Bradesco/Santander/Itaú = STATUS_DDA, na mesma ordem',
+      legendas[0].status.map(st => st.nome).join('|') === STATUS_DDA.map(st => st.nome).join('|'));
+    confere('Abas do Excel do .RET saem de STATUS_RET (mesmo nome na Ajuda e no Excel)',
+      ABAS_EXCEL_RET.join('|') === STATUS_RET.map(st => st.nome).join('|'));
+    confere('Cadastro: os 3 status e o "60 dias sem entrar", com a cor da tela', legendas[5].status.length === 4 &&
+      legendas[5].status[0].cor === STATUS_CADASTRO.aguardando.classe && legendas[5].status[3].nome === STATUS_PARADO.nome);
+    const ul = document.createElement('ul');
+    montaLegendaAjuda(ul, [{ nome:'<b>Fictício</b>', cor:'ok', ajuda:'texto <i>fictício</i>' }]);
+    const etiqueta = ul.querySelector('.etiqueta');
+    confere('Legenda montada por textContent (HTML vira texto) e com a classe da cor',
+      etiqueta.textContent === '<b>Fictício</b>' && !ul.querySelector('b, i') && etiqueta.classList.contains('st-ok'));
   });
 
   await teste('DDA → .RET: Excel de conferência', async () => {

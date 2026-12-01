@@ -10,11 +10,13 @@
 const LIMITE_HISTORICO = 200;   // quantos registros a tela mostra (os mais novos)
 let pararDeAcompanharHistorico = null;
 
-// Nome da tela e da empresa para a tabela (id desconhecido aparece como veio).
+// Nome da tela para a tabela (id desconhecido aparece como veio).
 function nomeTelaHistorico(id){
   const t = TELAS_COM_PERMISSAO.find(x => x.tela === id);
   return t ? t.titulo : String(id || '');
 }
+
+// Nome da empresa para a tabela (id desconhecido aparece como veio).
 function nomeEmpresaHistorico(id){
   const e = EMPRESAS.find(x => x.id === id);
   return e ? e.nome : String(id || '');

@@ -284,15 +284,7 @@ async function baixaExcelBol(){
   }
 }
 
-// Legenda dos status na Ajuda (vem de STATUS_BOL: mesmo nome e cor da tela e do Excel).
-function legendaAjudaBol(){
-  const lista = elBol('ajudaStatusBol');
-  if(!lista) return;
-  lista.replaceChildren(...Object.values(STATUS_BOL).map(st =>
-    criaCom('li', '', [cria('span', 'etiqueta st-' + st.cor, st.nome), cria('span', '', ' ' + st.ajuda)])));
-}
-
-// Liga a tela: seletor da empresa, caixas, botões, Copiar e a legenda da Ajuda.
+// Liga a tela: seletor da empresa, caixas, botões e Copiar (a legenda da Ajuda é do js/telas/ajuda.js).
 function iniciaTelaBoletos(){
   preencheEmpresasBol();
   elBol('bolEmpresa').addEventListener('change', recomecaBol);
@@ -302,6 +294,5 @@ function iniciaTelaBoletos(){
   elBol('bolBaixar').addEventListener('click', baixaExcelBol);
   elBol('bolNova').addEventListener('click', () => { elBol('bolEmpresa').value = ''; recomecaBol(); });
   elBol('bolArea').addEventListener('click', copiaLinhaBol);
-  legendaAjudaBol();
   recomecaBol();
 }

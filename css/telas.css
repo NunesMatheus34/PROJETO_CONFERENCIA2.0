@@ -253,6 +253,11 @@
 
 /* ---------- Texto corrido (Ajuda, Perfil) ---------- */
 .texto p + p, .texto h2 + p, .texto p + ul, .texto ul + p{margin-top:var(--esp-3)}
+.texto h3{font-size:14px;font-weight:600;margin-top:var(--esp-5)}
+.texto h2 + h3{margin-top:var(--esp-3)}
+.texto h3 + p, .texto h3 + ul, .texto h3 + ol, .texto ol + p, .texto ul + .nota{margin-top:var(--esp-2)}
+.texto ol, .texto ul:not(.legenda){padding-left:var(--esp-5)}
+.texto ol li + li, .texto ul:not(.legenda) li + li{margin-top:var(--esp-2)}
 .legenda{list-style:none;display:grid;gap:var(--esp-2)}
 .nota{font-size:13px;color:var(--texto-fraco)}
 

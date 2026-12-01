@@ -315,21 +315,6 @@ async function baixaExcelRr(){
   baixaArquivo(conteudo, `relatorio-contra-relatorio-${a.id}-${b.id}.xlsx`);
 }
 
-/* ---------- Ajuda ---------- */
-
-// Legendas da Ajuda montadas dos próprios status (mesmo nome e cor da tela e do Excel).
-function legendasAjudaCb(){
-  [['ajudaStatusCb', STATUS_CB], ['ajudaStatusRr', STATUS_RR]].forEach(([id, status]) => {
-    const lista = elCb(id);
-    if(!lista) return;
-    lista.replaceChildren(...status.map(st => {
-      const li = cria('li');
-      li.append(cria('span', 'etiqueta st-' + st.cor, st.nome), cria('span', '', ' ' + st.ajuda));
-      return li;
-    }));
-  });
-}
-
 // Liga as abas, as caixas, os seletores e os botões das duas conferências.
 function iniciaTelaCodigoBarras(){
   elCb('cbModoUmAba').addEventListener('click', () => trocaModoCb('um'));
@@ -350,7 +335,6 @@ function iniciaTelaCodigoBarras(){
   elCb('rrBaixar').addEventListener('click', baixaExcelRr);
   elCb('rrNova').addEventListener('click', recomecaRr);
 
-  legendasAjudaCb();
   trocaModoCb('um');
   recomecaCb();
   recomecaRr();

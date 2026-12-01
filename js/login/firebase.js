@@ -21,9 +21,11 @@ const CONFIG_FIREBASE = {
   appId: '1:894293794732:web:e009e885b6e5b7b196a409',
 };
 
+// A conexão, guardada depois da primeira vez (undefined = ainda não tentou; null = o SDK não carregou).
+let conexaoFirebase;
+
 // Liga o Firebase uma vez e devolve { auth, db }; devolve null se o SDK não carregou
 // (sem internet, CDN fora do ar ou integrity recusado) — aí o site mostra o erro e não abre.
-let conexaoFirebase;
 function firebaseConectado(){
   if(conexaoFirebase !== undefined) return conexaoFirebase;
   if(typeof firebase === 'undefined' || !firebase.auth || !firebase.firestore){

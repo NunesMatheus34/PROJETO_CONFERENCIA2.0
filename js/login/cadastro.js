@@ -15,18 +15,23 @@
 
 const COLECAO_USUARIOS = 'usuarios';
 
-// Nomes e cores dos status do cadastro: os mesmos na tela de entrada e no Perfil.
+// Nomes, cores e explicação dos status do cadastro: os mesmos na tela de entrada, no Perfil,
+// em Administração › Usuários e na legenda da Ajuda.
 const STATUS_CADASTRO = {
-  aguardando: { nome: 'Aguardando liberação', classe: 'aviso' },
-  liberado:   { nome: 'Liberado',             classe: 'ok' },
-  bloqueado:  { nome: 'Bloqueado',            classe: 'alerta' },
+  aguardando: { nome: 'Aguardando liberação', classe: 'aviso',
+                ajuda: 'Conta criada, esperando o administrador liberar. Até lá a pessoa não vê nenhuma tela.' },
+  liberado:   { nome: 'Liberado',             classe: 'ok',
+                ajuda: 'Entra no site e usa as telas e empresas marcadas nas permissões.' },
+  bloqueado:  { nome: 'Bloqueado',            classe: 'alerta',
+                ajuda: 'Não entra mais. Só o administrador libera de novo.' },
 };
 
 // Quem não é adm e está liberado, mas não entra há DIAS_SEM_ENTRAR dias ou mais, fica
 // bloqueado. A trava de verdade é das regras do firestore.rules (mesmo número de dias):
 // aqui é só para a tela explicar o porquê. O adm nunca é bloqueado por isso.
 const DIAS_SEM_ENTRAR = 60;
-const STATUS_PARADO = { nome: `Bloqueado: ${DIAS_SEM_ENTRAR} dias sem entrar`, classe: 'alerta' };
+const STATUS_PARADO = { nome: `Bloqueado: ${DIAS_SEM_ENTRAR} dias sem entrar`, classe: 'alerta',
+                        ajuda: `Ficou ${DIAS_SEM_ENTRAR} dias ou mais sem entrar (não vale para o adm). O administrador clica em Liberar para voltar.` };
 
 // Data do Firestore (Timestamp), Date ou número em milissegundos; null se não há (ex.: a hora
 // do servidor ainda não voltou logo depois de gravar).

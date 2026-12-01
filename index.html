@@ -548,84 +548,261 @@
       </div>
     </section>
 
-    <!-- ===================== AJUDA ===================== -->
+    <!-- ===================== AJUDA =====================
+         Uma seção por tela: para que serve, arquivos, passo a passo, o que cada aba/cor significa
+         e o que fazer em cada caso. As legendas (<ul class="legenda">) são montadas pelo
+         js/telas/ajuda.js a partir das listas de status do código (mesmo nome e cor da tela e do Excel).
+         A seção de Administração só aparece para o adm (classe so-adm). -->
     <section class="tela" id="tela-ajuda" aria-labelledby="titulo-ajuda" hidden>
       <header class="tela-cabecalho">
         <h1 id="titulo-ajuda">Ajuda</h1>
+        <p class="tela-descricao">Como usar cada tela, o que cada cor quer dizer e o que fazer em cada caso.</p>
       </header>
-      <div class="bloco texto">
-        <p>Os arquivos são lidos só neste navegador: nenhuma planilha, PDF ou boleto é enviado para servidor.</p>
+      <div class="mensagem mensagem-aviso">
+        <b>Na hora de pagar, confira no banco se o beneficiário e o valor batem com a planilha.</b>
       </div>
       <div class="bloco texto">
+        <h2>Antes de começar</h2>
+        <ul>
+          <li>Os arquivos são lidos <b>só neste navegador</b>: nenhuma planilha, PDF, boleto ou .RET é enviado para servidor.
+              O Firebase guarda só o login, as permissões, o histórico resumido (quantidades por aba), o controle do .RET e a memória de fornecedores.</li>
+          <li>O site <b>nunca</b> cria, digita, corrige ou completa código de barras, valor, vencimento ou beneficiário.
+              Ele só copia o que veio do banco, confere e bloqueia o que não fechar.</li>
+          <li>Em toda tela, escolha primeiro o banco e a empresa: sem isso as caixas de arquivo ficam travadas.
+              Arquivo de outra empresa, de outro banco ou ilegível aparece num <b>alerta vermelho</b> e a conferência não é feita.</li>
+          <li>Você só vê as telas e as empresas que o administrador liberou para você. Faltou alguma? Fale com ele.</li>
+          <li>Cada cor quer dizer a mesma coisa na tela, no Excel baixado e nesta Ajuda:
+              <span class="etiqueta st-ok">verde</span> tudo certo,
+              <span class="etiqueta st-aviso">amarelo</span> conferir antes de pagar,
+              <span class="etiqueta st-alerta">vermelho</span> problema ou bloqueado,
+              <span class="etiqueta st-confirmar">roxo</span> confirmar com o fornecedor,
+              <span class="etiqueta st-grupo">azul</span> boleto agrupado,
+              <span class="etiqueta st-neutro">cinza</span> só informação.</li>
+        </ul>
+      </div>
+
+      <div class="bloco texto">
         <h2>Conferência DDA</h2>
-        <p>1. Escolha o banco e a empresa. 2. Envie o DDA do banco e o relatório de títulos a pagar do sistema.
-           Se o relatório for de outra empresa, ou o DDA for de outro banco ou de outra conta, aparece um alerta e a conferência não é feita.
-           3. Clique em Conferir. Cada boleto procura um título do sistema pelo valor (diferença de até 1 centavo),
-           primeiro com nome e vencimento iguais, depois só com o nome, depois só com o valor.</p>
-        <p>No Itaú dá para conferir só uma unidade do pagador (CRV Industrial sem Capinópolis, ou Unidade Capinópolis); o padrão é Todas.</p>
-        <p><b>Bradesco</b> (só Rubi Matriz e Rubi Filial), em 2 passos. Passo 1: envie todos os PDFs "Bradesco_...pdf" do DDA.
-           Cada PDF só entra com Leitura OK: a quantidade de valores "R$" do PDF tem que ser igual à de boletos lidos, nenhum
-           boleto pode ter campo faltando e o pagador tem que ser a empresa escolhida. PDF repetido (mesmos boletos) é ignorado,
-           com aviso. Passo 2: envie o relatório "Duplicatas em Aberto" do sistema.
-           No Bradesco cada título do sistema procura um boleto com o <b>mesmo valor, ao centavo</b>: primeiro com nome parecido e mesmo vencimento,
-           depois só com nome parecido, depois só com o mesmo vencimento. "Só no banco" traz só boletos que vencem numa das datas do relatório;
-           os outros são contados no aviso acima do resultado.
-           Avisos na tabela: "cedido a factoring/fundo" (o boleto está em nome de outra empresa, com cara de factoring ou fundo)
-           e "sem Nº Doc." (o banco mostrou só asteriscos no número do documento: confira a NF).</p>
-        <!-- legenda montada pelo js/telas/conferencia-dda.js a partir de STATUS_DDA (mesmo nome e cor da tela e do Excel) -->
+        <h3>Para que serve</h3>
+        <p>Compara os boletos que o banco mostra no DDA com os títulos a pagar lançados no sistema, para achar boleto
+           que não foi lançado, título sem boleto, vencimento errado e boleto em nome de outra empresa.</p>
+        <h3>Arquivos</h3>
+        <ul>
+          <li><b>Santander e Itaú:</b> o Excel do DDA do banco e o Excel de títulos a pagar do sistema, da mesma empresa.</li>
+          <li><b>Bradesco</b> (só Rubi Matriz e Rubi Filial): todos os PDFs "Bradesco_...pdf" do DDA (o banco libera 1 página por arquivo)
+              e o relatório "Duplicatas em Aberto" do sistema.</li>
+        </ul>
+        <h3>Passo a passo</h3>
+        <ol>
+          <li>Escolha o banco e a empresa. No Itaú dá para conferir só uma unidade do pagador
+              (CRV Industrial sem Capinópolis, ou Unidade Capinópolis); o padrão é Todas.</li>
+          <li><b>Santander e Itaú:</b> envie o DDA do banco e o relatório do sistema.</li>
+          <li><b>Bradesco:</b> no passo 1 envie todos os PDFs (pode ser vários de uma vez ou um por um). Cada PDF só entra com
+              <b>Leitura OK</b>: a quantidade de valores "R$" do PDF tem que ser igual à de boletos lidos, nenhum boleto pode ter campo
+              faltando e o pagador tem que ser a empresa escolhida. PDF repetido é ignorado, com aviso. O passo 2 (relatório do sistema)
+              só destrava depois disso.</li>
+          <li>Clique em <b>Conferir</b>. Veja as abas e, se quiser, clique em <b>Baixar Excel</b>. <b>Nova conferência</b> limpa tudo.</li>
+        </ol>
+        <h3>Como casa</h3>
+        <p><b>Santander e Itaú:</b> cada boleto procura um título do sistema pelo valor (diferença de até 1 centavo),
+           primeiro com nome e vencimento iguais, depois só com o nome, depois só com o valor.
+           <b>Bradesco:</b> cada título do sistema procura um boleto com o <b>mesmo valor, ao centavo</b>: primeiro com nome parecido
+           e mesmo vencimento, depois só com nome parecido, depois só com o mesmo vencimento. "Só no banco" traz só boletos que vencem
+           numa das datas do relatório; os outros são contados no aviso acima do resultado.</p>
+        <h3>As abas</h3>
+        <!-- legenda montada pelo js/telas/ajuda.js a partir de STATUS_DDA -->
         <ul class="legenda" id="ajudaStatusDda"></ul>
+        <h3>O que fazer em cada caso</h3>
+        <ul>
+          <li><b>Alerta de outra empresa ou outro banco:</b> o arquivo errado foi enviado. Troque o arquivo; a conferência não é feita.</li>
+          <li><b>Relatório consolidado (Rubi, "Empresa(s): 1 / 4 /"):</b> tire o relatório só da empresa escolhida.</li>
+          <li><b>"cedido a factoring/fundo"</b> (Bradesco): o boleto está em nome de outra empresa. Confirme a cessão com o fornecedor antes de pagar.</li>
+          <li><b>"sem Nº Doc."</b> (Bradesco): o banco mostrou só asteriscos no número do documento. Confira a NF.</li>
+          <li><b>PDF com boleto não lido</b> (Bradesco): baixe o PDF de novo no banco. "Conferir mesmo assim" confere só com os
+              boletos lidos: os que faltaram ficam fora da conferência.</li>
+        </ul>
         <p class="nota">No Excel, Conferidos, Datas divergentes e Nome divergente trazem o saldo do sistema; na tela, o valor do boleto.
            Por isso um total pode diferir em 1 centavo entre os dois.</p>
       </div>
+
       <div class="bloco texto">
         <h2>Código de barras</h2>
-        <p><b>Um relatório.</b> Envie o relatório do sistema "Vencimento / Cód. Barras" e clique em Conferir.
-           Entram os títulos com saldo e código de 40 dígitos ou mais. O valor do código são os últimos 10 dígitos (em centavos)
-           e é comparado com o saldo lançado. O código é lido sempre como texto: se o Excel gravou algum código como número,
-           o título fica de fora e aparece num alerta, porque os dígitos podem estar errados.
-           O Excel traz as abas Divergência de valor e Duplicados.</p>
-        <!-- legenda montada pelo js/telas/codigo-barras.js a partir de STATUS_CB -->
-        <ul class="legenda" id="ajudaStatusCb"></ul>
-        <p><b>Relatório contra relatório.</b> Procura títulos que podem ser pagos duas vezes, um em cada empresa.
-           Escolha a empresa e envie o relatório em cada caixa (as duas empresas têm que ser diferentes; relatório de outra
-           empresa é recusado). Com ou sem a coluna de código de barras.
-           Dois títulos casam quando o <b>valor é igual ao centavo</b> e o <b>nome do fornecedor</b> é o mesmo: uma palavra de
+        <h3>Para que serve</h3>
+        <p>Duas conferências do relatório do sistema, em duas abas da tela: <b>Um relatório</b> confere se o valor gravado no código
+           de barras bate com o saldo e se algum código foi lançado duas vezes; <b>Relatório contra relatório</b> procura o mesmo título
+           lançado em duas empresas (risco de pagar duas vezes).</p>
+        <h3>Arquivos</h3>
+        <ul>
+          <li><b>Um relatório:</b> o Excel do sistema "Vencimento / Cód. Barras", com as colunas Código de barras e Saldo.</li>
+          <li><b>Relatório contra relatório:</b> dois Excel de títulos a pagar, um de cada empresa (com ou sem código de barras).</li>
+        </ul>
+        <h3>Passo a passo</h3>
+        <ol>
+          <li><b>Um relatório:</b> envie o relatório e clique em Conferir. Entram os títulos com saldo e código de 40 dígitos ou mais.
+              O valor do código são os últimos 10 dígitos (em centavos), comparado com o saldo lançado.</li>
+          <li><b>Relatório contra relatório:</b> escolha a empresa de cada lado (têm que ser diferentes), envie um relatório em cada
+              caixa e clique em Conferir.</li>
+          <li>Se quiser, clique em <b>Baixar Excel</b>.</li>
+        </ol>
+        <h3>Como casa (relatório contra relatório)</h3>
+        <p>Dois títulos casam quando o <b>valor é igual ao centavo</b> e o <b>nome do fornecedor</b> é o mesmo: uma palavra de
            4 letras ou mais em comum (comparada pelas 5 primeiras, sem LTDA, SA, ME, COMERCIO e parecidas) ou o nome inteiro igual.
-           O vencimento pode ser diferente: só aparece como aviso. Os títulos que casam entre si ficam num grupo só, com todos os
-           candidatos juntos. Se o mesmo código de barras está nas duas empresas, a linha fica vermelha.
-           Antes de casar, os títulos que são a <b>mesma linha</b> nos dois relatórios (mesmo código do fornecedor, NF,
-           desdobramento, valor e vencimento) saem da conferência: isso acontece quando o relatório de uma empresa traz também
-           as linhas da outra. Eles ficam na aba "Mesma linha nos dois relatórios", só com a contagem e a lista.</p>
-        <!-- legenda montada pelo js/telas/codigo-barras.js a partir de STATUS_RR -->
+           O vencimento pode ser diferente: só aparece como aviso. Os títulos que casam entre si ficam num grupo só.
+           Os títulos que são a <b>mesma linha</b> nos dois relatórios (mesmo código do fornecedor, NF, desdobramento, valor e
+           vencimento) saem da conferência: isso acontece quando o relatório de uma empresa traz também as linhas da outra.</p>
+        <h3>As abas: Um relatório</h3>
+        <!-- legenda montada pelo js/telas/ajuda.js a partir de STATUS_CB -->
+        <ul class="legenda" id="ajudaStatusCb"></ul>
+        <h3>As abas: Relatório contra relatório</h3>
+        <!-- legenda montada pelo js/telas/ajuda.js a partir de STATUS_RR -->
         <ul class="legenda" id="ajudaStatusRr"></ul>
+        <h3>O que fazer em cada caso</h3>
+        <ul>
+          <li><b>Código gravado como número:</b> o título fica de fora e aparece num alerta, porque o Excel pode ter trocado dígitos.
+              Tire o relatório de novo com a coluna como texto.</li>
+          <li><b>Divergência de valor:</b> corrija o lançamento ou peça o boleto certo ao fornecedor.</li>
+          <li><b>Duplicados ou o mesmo código nas duas empresas (linha vermelha):</b> só um pode ser pago. Apague o lançamento errado.</li>
+          <li><b>Mesmo fornecedor e valor nas duas empresas:</b> confira se é a mesma nota antes de pagar.</li>
+        </ul>
       </div>
+
       <div class="bloco texto">
         <h2>Conferência de boletos</h2>
-        <p><b>Arquivos.</b> Escolha a empresa (só CRV Matriz e CRV Filial, que têm Itaú) e envie o DDA do Itaú
-           ("Consulta Boletos Recebidos") e o relatório "Duplicatas em Aberto Modelo A" do sistema, da <b>mesma empresa</b>
-           e do <b>mesmo dia</b>. Relatório de outra empresa, ou DDA de outro banco ou de outra conta, aparece num alerta e a
-           conferência não é feita. Acima do resultado, as checagens comparam a data dos dois arquivos, o período do relatório
-           e quantos boletos casaram (menos de 10% = os arquivos podem ser de empresas diferentes).</p>
-        <p><b>Como casa.</b> Cada título do sistema <b>sem</b> código de barras procura um boleto no DDA com pelo menos
-           <b>2 sinais</b> entre nome (uma palavra forte em comum), NF (a NF, com 3 dígitos ou mais, no começo do Nº Doc.) e
-           valor (igual ao centavo ao "Até Venc." ou ao "A Pagar"). Só o valor nunca casa. Um boleto que paga várias NFs do
-           mesmo fornecedor (soma exata, ao centavo) vira um <b>boleto agrupado</b>.
-           Títulos que já têm código no sistema ficam fora: o código só é conferido e procurado no DDA.</p>
-        <p><b>As abas.</b> <b>Com boleto</b>: título e boleto sem nenhuma pendência, com a linha digitável para copiar.
-           <b>Verificação</b>: primeiro os boletos agrupados (linha azul do boleto e, embaixo, as NFs que o compõem), depois
-           os casos em amarelo com a frase do que verificar, e por último, em vermelho, os códigos do sistema errados.
-           <b>Sem boleto</b>: títulos sem boleto no DDA, com folha e impostos somados por tipo no fim.
-           <b>DDA sem título no sistema</b>: boletos que não casaram com nada, do maior para o menor.
+        <h3>Para que serve</h3>
+        <p>Pareia cada título do sistema com o boleto do DDA do Itaú e só libera a linha digitável que passou em todas as conferências.
+           É a tela de onde se copia a linha digitável para pagar.</p>
+        <h3>Arquivos</h3>
+        <ul>
+          <li>O DDA do Itaú ("Consulta Boletos Recebidos", do internet banking).</li>
+          <li>O relatório "Duplicatas em Aberto Modelo A" do sistema, com a coluna Código de barras, da <b>mesma empresa</b> e do <b>mesmo dia</b>.</li>
+        </ul>
+        <h3>Passo a passo</h3>
+        <ol>
+          <li>Escolha a empresa (só CRV Matriz e CRV Filial, que têm Itaú).</li>
+          <li>Envie os dois arquivos. Acima do resultado, as checagens comparam a data dos dois arquivos, o período do relatório e
+              quantos boletos casaram (menos de 10% = os arquivos podem ser de empresas diferentes).</li>
+          <li>Clique em <b>Conferir</b>. Na aba Com boleto, use o botão <b>Copiar</b> de cada linha para levar a linha digitável ao banco.</li>
+          <li>Se quiser, clique em <b>Baixar Excel</b>. O Excel é lido de volta antes do download: se alguma linha digitável ficar
+              diferente da tela, o download é cancelado.</li>
+        </ol>
+        <h3>Como casa</h3>
+        <p>Cada título do sistema <b>sem</b> código de barras procura um boleto no DDA com pelo menos <b>2 sinais</b> entre nome
+           (uma palavra forte em comum), NF (a NF, com 3 dígitos ou mais, no começo do Nº Doc.) e valor (igual ao centavo ao
+           "Até Venc." ou ao "A Pagar"). Só o valor nunca casa. Um boleto que paga várias NFs do mesmo fornecedor (soma exata, ao
+           centavo) vira um <b>boleto agrupado</b>. Títulos que já têm código no sistema ficam fora: o código só é conferido e
+           procurado no DDA. O código de barras é lido sempre como texto e só vira linha digitável se passar em tudo: tamanho,
+           dígitos verificadores, ida e volta, banco e valor iguais aos do DDA.</p>
+        <h3>As abas</h3>
+        <p><b>Com boleto</b>: título e boleto sem nenhuma pendência, com a linha digitável para copiar.
+           <b>Verificação</b>: primeiro os boletos agrupados, depois os casos em amarelo com a frase do que verificar, e por último,
+           em vermelho, os códigos do sistema errados. <b>Sem boleto</b>: títulos sem boleto no DDA, com folha e impostos somados
+           por tipo no fim. <b>DDA sem título no sistema</b>: boletos que não casaram com nada, do maior para o menor.
            Se o período tem mais de um vencimento, cada aba é separada por data, com subtotais.</p>
-        <p><b>O que fazer.</b> Boleto agrupado: pagar <b>uma vez só</b>. Título cedido a factoring/fundo: confirmar a cessão
-           com o fornecedor. Boleto trocado: ligar para o fornecedor e não pagar os dois. Código inválido no sistema: corrigir o
-           lançamento (o site nunca corrige o código). Código bloqueado: não há linha digitável para copiar; peça o boleto certo.</p>
-        <p>O código de barras é lido sempre como texto e só vira linha digitável se passar em tudo: tamanho, dígitos
-           verificadores, ida e volta, banco e valor iguais aos do DDA. O Excel é lido de volta antes do download: se alguma
-           linha digitável ficar diferente da tela, o download é cancelado.</p>
-        <!-- legenda montada pelo js/telas/boletos.js a partir de STATUS_BOL -->
+        <!-- legenda montada pelo js/telas/ajuda.js a partir de STATUS_BOL -->
         <ul class="legenda" id="ajudaStatusBol"></ul>
-        <p class="nota"><b>Na hora de pagar, confira no banco se o beneficiário e o valor batem com a planilha.</b></p>
+        <h3>O que fazer em cada caso</h3>
+        <ul>
+          <li><b>Boleto agrupado:</b> pague <b>uma vez só</b>, pela linha do boleto (as NFs embaixo não têm linha própria).</li>
+          <li><b>Título cedido a factoring/fundo:</b> confirme a cessão com o fornecedor antes de pagar.</li>
+          <li><b>Boleto trocado:</b> ligue para o fornecedor e não pague os dois.</li>
+          <li><b>Código inválido no sistema:</b> corrija o lançamento (o site nunca corrige o código).</li>
+          <li><b>Bloqueado:</b> não há linha digitável para copiar. Peça o boleto certo.</li>
+          <li><b>Só no DDA:</b> veja se falta lançar a nota. Se ninguém reconhecer o boleto, não pague.</li>
+        </ul>
+      </div>
+
+      <div class="bloco texto">
+        <h2>DDA → .RET</h2>
+        <h3>Para que serve</h3>
+        <p>Monta o arquivo .RET (CNAB 240 de DDA) a partir do DDA do Itaú, para o sistema importar os boletos sem ninguém digitar nada.
+           O site só copia o que veio do banco, confere e deixa de fora o que não fechar.</p>
+        <h3>Arquivos</h3>
+        <ul>
+          <li><b>Modelo .RET:</b> o último .RET de DDA que o Itaú mandou. Dele só são copiados o header de arquivo e o header de lote
+              da empresa; nada fica guardado.</li>
+          <li><b>DDA do Itaú:</b> o Excel "Boletos Recebidos" ou o PDF "Boletos Recebidos (DDA)". O PDF não traz o CNPJ da conta:
+              confira se ele é da empresa escolhida.</li>
+        </ul>
+        <h3>Passo a passo</h3>
+        <ol>
+          <li>Escolha a empresa pagadora (CRV Matriz ou CRV Filial) e envie o modelo .RET e o DDA. As checagens aparecem embaixo:
+              o modelo tem que ter o lote da empresa, e o DDA tem que ser do Itaú e da conta dela.</li>
+          <li>Confira a <b>contagem</b>: nenhum boleto pode sumir na leitura. Se não fechar, a geração fica travada.</li>
+          <li>Veja a lista vermelha <b>Fora do arquivo</b> (com o motivo de cada boleto) e a lista amarela
+              <b>Atenção antes de importar</b>.</li>
+          <li><b>Fornecedores novos</b> (CPF/CNPJ que ainda não está na memória): o administrador confere com o fornecedor e clica em
+              <b>Confirmei com o fornecedor</b>. Só então ele entra na memória.</li>
+          <li>Confira o <b>NSA</b> sugerido (número do arquivo; o site não deixa repetir um já baixado). Gere primeiro um
+              <b>teste (3 boletos)</b> se for importar pela primeira vez, depois o <b>completo</b>.</li>
+          <li>O arquivo gerado é relido por um leitor separado. Só com todos os itens verdes aparecem <b>Baixar .RET</b>
+              (que marca o NSA como usado) e <b>Baixar Excel de conferência</b>.</li>
+          <li>Antes de importar no sistema, use <b>Verificar um .RET</b> no fim da tela: envie o .RET (e, se quiser, o DDA de origem).
+              O SHA-256 mostrado tem que ser igual ao da aba Controle do Excel.</li>
+        </ol>
+        <h3>Abas do Excel de conferência</h3>
+        <!-- legenda montada pelo js/telas/ajuda.js a partir de STATUS_RET -->
+        <ul class="legenda" id="ajudaStatusRet"></ul>
+        <h3>O que fazer em cada caso</h3>
+        <ul>
+          <li><b>Fora do arquivo:</b> o boleto não vai para o .RET. Confira direto no banco e lance à mão, se for o caso.</li>
+          <li><b>Factoring, fundo ou instituição de pagamento:</b> confirme a cessão com o fornecedor antes de pagar.</li>
+          <li><b>Mudança de banco/CNPJ:</b> fornecedor conhecido com banco novo, ou nome conhecido com outro CNPJ. É o sinal do golpe
+              do boleto trocado: ligue para o fornecedor (num telefone que você já tinha) antes de pagar.</li>
+          <li><b>Boleto duplicado:</b> pague só um.</li>
+          <li><b>Desconto ou abatimento:</b> pague o valor "A Pagar".</li>
+          <li><b>Vencimento do código diferente do DDA:</b> confira antes de pagar.</li>
+          <li><b>Download bloqueado</b> ou <b>Verificar um .RET</b> com item vermelho: não importe esse arquivo. Gere de novo.</li>
+        </ul>
+      </div>
+
+      <div class="bloco texto">
+        <h2>Perfil</h2>
+        <h3>Para que serve</h3>
+        <p>Abre pela bolinha com as suas iniciais, no canto de cima à direita. Mostra o seu nome, o seu papel (Usuário ou
+           Administrador) e a situação da sua conta, e troca a senha.</p>
+        <h3>Passo a passo</h3>
+        <ol>
+          <li>Para trocar a senha, digite a senha atual e a nova duas vezes (no mínimo 8 caracteres) e clique em <b>Trocar a senha</b>.</li>
+          <li>Para sair, abra a bolinha e clique em <b>Sair</b>. Num computador de uso comum, saia sempre.</li>
+        </ol>
+        <h3>Situação da conta</h3>
+        <!-- legenda montada pelo js/telas/ajuda.js a partir de STATUS_CADASTRO e STATUS_PARADO -->
+        <ul class="legenda" id="ajudaStatusCadastro"></ul>
+        <h3>O que fazer em cada caso</h3>
+        <ul>
+          <li><b>Esqueceu a senha:</b> peça ao administrador para <b>Resetar acesso</b>; depois use <b>Criar conta</b> com o
+              <b>mesmo nome</b> e uma senha nova, e espere a liberação.</li>
+          <li><b>Aguardando liberação ou Bloqueado:</b> fale com o administrador.</li>
+        </ul>
+      </div>
+
+      <div class="bloco texto so-adm">
+        <h2>Administração</h2>
+        <p>Só o administrador vê este grupo do menu. Quem protege os dados de verdade são as regras do Firebase: o site
+           só mostra o caminho certo.</p>
+        <h3>Usuários</h3>
+        <ul>
+          <li><b>Liberar</b> quem criou conta (aparece em "Aguardando liberação"). Confira pelo <b>login</b> embaixo do nome quem é quem:
+              o login é a conta de verdade e não muda; o nome pode ser corrigido em <b>Editar nome</b>.</li>
+          <li><b>Permissões:</b> marque as telas e as empresas que a pessoa pode usar. Sem nada marcado ela não vê nenhuma conferência.
+              O administrador vê tudo sem marcar.</li>
+          <li><b>Bloquear</b> quem não deve mais entrar. Quem fica 60 dias sem entrar é bloqueado sozinho; clique em Liberar para voltar.</li>
+          <li><b>Resetar acesso</b> (senha esquecida): o cadastro é bloqueado e a tela mostra o passo a passo para excluir a conta no
+              console do Firebase. A pessoa cria a conta de novo com o mesmo nome, que aparece com a marca <b>pedido de reset</b>:
+              clique em Liberar.</li>
+        </ul>
+        <h3>Histórico</h3>
+        <p>Quem conferiu o quê: quando, quem, tela, banco, empresa e quantos itens em cada aba. Nenhum fornecedor, código de barras
+           ou valor é gravado.</p>
+        <h3>Controle do .RET</h3>
+        <p>Cada .RET baixado: NSA, quando, quem, empresa, quantos boletos e o SHA-256 do .RET e do DDA. Use para conferir com a aba
+           Controle do Excel e para saber quais NSAs já foram usados. O total em R$ não é gravado.</p>
+        <h3>Aviso geral</h3>
+        <p>Um recado curto (até 300 caracteres, só texto) que aparece no topo de todas as telas, para todos. <b>Apagar aviso</b> tira o recado.</p>
+        <h3>Empresas</h3>
+        <p>Como o site reconhece cada empresa: nome, número no A1 do relatório, nome na 1ª linha, CNPJ e bancos. Mude só se o
+           relatório do sistema ou a conta do banco mudar: um dado errado aqui faz o site recusar os arquivos certos ou aceitar os
+           de outra empresa. Se o Firebase não responder, o site usa a tabela fixa.</p>
       </div>
     </section>
 
@@ -869,6 +1046,8 @@
 <script src="js/telas/controle-ret.js"></script>
 <script src="js/telas/aviso-geral.js"></script>
 <script src="js/telas/empresas.js"></script>
+<!-- legendas da Ajuda: depois do cadastro (STATUS_CADASTRO) e de todas as listas de status -->
+<script src="js/telas/ajuda.js"></script>
 <script src="js/login/sessao.js"></script>
 </body>
 </html>

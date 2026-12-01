@@ -295,18 +295,7 @@ async function baixaExcelDda(){
   baixaArquivo(conteudo, `conferencia-dda-${banco}-${empresa.id}.xlsx`);
 }
 
-// Legenda dos status na Ajuda (mesmo nome, cor e explicação da tela).
-function legendaAjudaDda(){
-  const lista = elDda('ajudaStatusDda');
-  if(!lista) return;
-  lista.replaceChildren(...STATUS_DDA.map(st => {
-    const li = cria('li');
-    li.append(cria('span', 'etiqueta st-' + st.cor, st.nome), cria('span', '', ' ' + st.ajuda));
-    return li;
-  }));
-}
-
-// Liga a tela: escolhas do topo, caixas, botões e a legenda da Ajuda.
+// Liga a tela: escolhas do topo, caixas e botões (a legenda da Ajuda é do js/telas/ajuda.js).
 function iniciaTelaDda(){
   elDda('ddaBanco').addEventListener('change', trocaBancoDda);
   elDda('ddaEmpresa').addEventListener('change', recomecaDda);
@@ -318,6 +307,5 @@ function iniciaTelaDda(){
   elDda('ddaConferirMesmoAssim').addEventListener('click', () => confereDda(true));
   elDda('ddaBaixar').addEventListener('click', baixaExcelDda);
   elDda('ddaNova').addEventListener('click', recomecaDda);
-  legendaAjudaDda();
   trocaBancoDda();
 }
