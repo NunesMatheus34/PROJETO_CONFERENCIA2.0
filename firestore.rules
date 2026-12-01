@@ -30,6 +30,9 @@
 //   Lê quem pode usar a tela DDA → .RET; grava só o adm; ninguém apaga.
 // avisos/geral: o recado do adm no topo de todas as telas (texto até 300,
 //   autor, nome, quando). Lê quem está liberado; grava e apaga só o adm.
+// empresas/{id}: cadastro das 4 empresas (nome, numero, nomeNaLinha, cnpj,
+//   bancos, alteradoPor, alteradoPorNome, alteradoEm). Lê quem está
+//   liberado; grava só o adm; ninguém apaga.
 // Coleção nova só funciona depois de
 // ganhar regra própria aqui: o resto fica fechado (última regra).
 // =====================================================================
@@ -340,6 +343,37 @@ service cloud.firestore {
 
       // APAGAR: só o adm (tira o aviso do ar).
       allow delete: if aviso == 'geral' && ehAdm();
+    }
+
+    // ---------- empresas/{id} ----------
+    // Cadastro das 4 empresas (ids fixos): nome, numero (no A1), nomeNaLinha,
+    // cnpj, bancos e quem alterou e quando.
+    match /empresas/{empresa} {
+
+      // LER: quem está liberado e em dia (o adm também).
+      allow read: if liberadoEmDia() || ehAdm();
+
+      // GRAVAR (criar ou editar): só o adm, só os 4 ids conhecidos, só os campos da
+      // lista, em nome próprio e com a hora do servidor.
+      allow create, update: if ehAdm()
+        && empresa in ['crv-matriz', 'crv-filial', 'rubi-matriz', 'rubi-filial']
+        && request.resource.data.keys().hasOnly(['nome', 'numero', 'nomeNaLinha', 'cnpj', 'bancos', 'alteradoPor', 'alteradoPorNome', 'alteradoEm'])
+        && request.resource.data.keys().hasAll(['nome', 'numero', 'nomeNaLinha', 'cnpj', 'bancos', 'alteradoPor', 'alteradoPorNome', 'alteradoEm'])
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() >= 2 && request.resource.data.nome.size() <= 40
+        && request.resource.data.numero is string && request.resource.data.numero.matches('^[1-9][0-9]{0,2}$')
+        && request.resource.data.nomeNaLinha is string && request.resource.data.nomeNaLinha.matches('^[A-Z0-9 ]{3,60}$')
+        && request.resource.data.cnpj is string
+        && request.resource.data.cnpj.matches('^[0-9A-Z]{2}[.][0-9A-Z]{3}[.][0-9A-Z]{3}/[0-9A-Z]{4}-[0-9]{2}$')
+        && request.resource.data.bancos is list
+        && request.resource.data.bancos.size() >= 1 && request.resource.data.bancos.size() <= 3
+        && request.resource.data.bancos.hasOnly(['Santander', 'Itaú', 'Bradesco'])
+        && request.resource.data.alteradoPor == request.auth.token.email
+        && request.resource.data.alteradoPorNome == meuCadastro().nome
+        && request.resource.data.alteradoEm == request.time;
+
+      // APAGAR: ninguém (só pelo console do Firebase; sem o documento, vale a tabela fixa).
+      allow delete: if false;
     }
 
     // ---------- todo o resto ----------

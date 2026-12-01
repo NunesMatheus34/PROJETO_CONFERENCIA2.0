@@ -51,6 +51,7 @@ function liberaSite(cadastro){
   ajustaTelaHistorico(cadastro);
   ajustaTelaControleRet(cadastro);
   ajustaTelaAvisoGeral(cadastro);
+  ajustaTelaEmpresas(cadastro);
   escondeEntrada();
   document.body.classList.remove('travado');
 }
@@ -94,6 +95,8 @@ async function aoMudarLogin(usuario){
       await firebaseConectado().auth.signOut();
       return;
     }
+    // tabela das empresas do Firestore ANTES de abrir o site (falhou ou demorou: fica a fixa)
+    if(cadastro) await carregaEmpresas();
     pararDeAcompanharCadastro = acompanhaCadastro(usuario.uid, aplicaCadastro,
       err => { travaSite(); mostraEntradaEspera('', mensagemErroConta(err), 'alerta'); });
   }catch(err){

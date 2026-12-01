@@ -47,6 +47,7 @@ const MENU = [
     { tela: 'historico', titulo: 'Histórico' },
     { tela: 'controle-ret', titulo: 'Controle do .RET' },
     { tela: 'aviso-geral', titulo: 'Aviso geral' },
+    { tela: 'empresas', titulo: 'Empresas' },
   ]},
 ];
 

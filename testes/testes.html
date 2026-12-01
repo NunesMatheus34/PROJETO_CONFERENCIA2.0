@@ -372,6 +372,40 @@ async function rodaTestes(){
     confere('Nada mudou: não grava', !!mudancaUsuario(u, { status: 'aguardando' }).erro);
   });
 
+  await teste('Empresas: cadastro do Firestore conferido (senão, tabela fixa)', () => {
+    const fixaJson = JSON.stringify(EMPRESAS_FIXAS);
+    const vazio = montaEmpresas({});
+    confere('Nada no Firestore → tabela fixa, igual à do CLAUDE.md', vazio.origem === 'fixa' && !vazio.erro &&
+      JSON.stringify(vazio.empresas) === fixaJson && vazio.empresas.map(e => e.numero).join() === '1,5,1,4');
+    const ok = montaEmpresas({ 'crv-filial': { nome: ' CRV  Filial MG ', numero: '5', nomeNaLinha: 'crv industrial ltda',
+      cnpj: '03937452000435', bancos: ['Itaú', 'Santander'], alteradoPor: 'x' } });
+    const f = ok.empresas.find(e => e.id === 'crv-filial');
+    confere('Registro válido → usado, limpo (nome, nome na linha maiúsculo, CNPJ pontuado, bancos na ordem); grupo e id fixos',
+      ok.origem === 'firestore' && f.nome === 'CRV Filial MG' && f.nomeNaLinha === 'CRV INDUSTRIAL LTDA' && f.cnpj === '03.937.452/0004-35' &&
+      f.bancos.join() === 'Santander,Itaú' && f.grupo === 'CRV' && !('alteradoPor' in f), JSON.stringify(f));
+    const ruins = [
+      ['CNPJ com DV errado', { cnpj: '03.937.452/0004-36' }], ['número com letra', { numero: '5a' }], ['número 0', { numero: '0' }],
+      ['nome na linha com símbolo', { nomeNaLinha: 'CRV <b>' }], ['sem banco', { bancos: [] }], ['banco desconhecido', { bancos: ['Caixa'] }],
+      ['nome de 1 letra', { nome: 'C' }],
+    ];
+    ruins.forEach(([o, mud]) => {
+      const r = montaEmpresas({ 'crv-filial': { ...EMPRESAS_FIXAS[1], ...mud } });
+      confere(`Registro com ${o} → tabela fixa INTEIRA, com o motivo`, r.origem === 'fixa' && !!r.erro && JSON.stringify(r.empresas) === fixaJson, r.erro);
+    });
+    const cnpjRep = montaEmpresas({ 'crv-filial': { ...EMPRESAS_FIXAS[1], cnpj: EMPRESAS_FIXAS[0].cnpj } });
+    confere('CNPJ repetido entre empresas → tabela fixa', cnpjRep.origem === 'fixa' && /mesmo CNPJ/.test(cnpjRep.erro), cnpjRep.erro);
+    const ambiguo = montaEmpresas({ 'crv-filial': { ...EMPRESAS_FIXAS[1], numero: '1' } });
+    confere('Mesmo número no A1 e nome que se confunde → tabela fixa', ambiguo.origem === 'fixa' && /se confundem/.test(ambiguo.erro), ambiguo.erro);
+    const guarda = EMPRESAS.map(copiaEmpresa);
+    try{
+      aplicaEmpresas(ok.empresas);
+      const m = [['5 CRV INDUSTRIAL LTDA   Empresa(s): 1 / 5 /']];
+      confere('Tabela aplicada → o site inteiro usa (mesmo array EMPRESAS); a fixa não muda',
+        identificaEmpresa(m).nome === 'CRV Filial MG' && EMPRESAS_FIXAS[1].nome === 'CRV Filial' && JSON.stringify(EMPRESAS_FIXAS) === fixaJson);
+    } finally { aplicaEmpresas(guarda); }
+    confere('Depois do teste a tabela em uso volta a ser a fixa', JSON.stringify(EMPRESAS) === fixaJson);
+  });
+
   await teste('Aviso geral: texto conferido antes de gravar', () => {
     confere('Texto normal → grava igual, sem os espaços das pontas',
       confereAvisoGeral('  Sistema fora do ar amanhã às 8h.  ').texto === 'Sistema fora do ar amanhã às 8h.');
