@@ -87,6 +87,7 @@
 .info-resultado{margin:var(--esp-5) 0 var(--esp-3);font-size:13px;color:var(--texto-fraco)}
 #ddaResultado:not([hidden]){margin-top:var(--esp-5)}
 
+.aviso-geral{margin:var(--esp-2) 0 var(--esp-4)}   /* recado do adm em cima de todas as telas */
 .acoes{display:flex;flex-wrap:wrap;gap:var(--esp-3);margin-top:var(--esp-4)}
 
 /* ---------- Cartões de resumo (quantidade e total de cada status) ----------

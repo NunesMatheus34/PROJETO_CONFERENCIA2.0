@@ -43,12 +43,14 @@ function liberaSite(cadastro){
     preencheEmpresasBol(); preencheEmpresasRr(); preencheEmpresasRet(); trocaBancoDda();
     if(telaPermitida('dda-ret')){ carregaControleNsaRet(); carregaMemoriaRet(); }   // NSAs e memória de fornecedores no Firestore (só depois do login)
     aplicaPermissoesMenu();
+    iniciaAvisoGeralSessao();   // recado do adm no topo de todas as telas
   }
   mostraContaTopo(cadastro);   // bolinha com as iniciais e o menu da conta (js/telas/conta-topo.js)
   mostraPerfil(cadastro);
   ajustaTelaUsuarios(cadastro, firebaseConectado().auth.currentUser.uid);   // só o adm vê a Administração
   ajustaTelaHistorico(cadastro);
   ajustaTelaControleRet(cadastro);
+  ajustaTelaAvisoGeral(cadastro);
   escondeEntrada();
   document.body.classList.remove('travado');
 }
@@ -105,6 +107,7 @@ function iniciaSessao(){
   iniciaTelaEntrada();
   iniciaTelaPerfil();
   iniciaTelaUsuarios();
+  iniciaTelaAvisoGeral();
   document.getElementById('menuSair').addEventListener('click', saiDaConta);
   const fb = firebaseConectado();
   if(!fb){

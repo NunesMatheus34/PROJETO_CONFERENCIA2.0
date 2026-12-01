@@ -28,6 +28,8 @@
 //   DDA → .RET. Campos: nome, bancos ("033,341"), confirmadoPor (login),
 //   confirmadoPorNome e confirmadoEm. NUNCA valor, código ou Nº Doc.
 //   Lê quem pode usar a tela DDA → .RET; grava só o adm; ninguém apaga.
+// avisos/geral: o recado do adm no topo de todas as telas (texto até 300,
+//   autor, nome, quando). Lê quem está liberado; grava e apaga só o adm.
 // Coleção nova só funciona depois de
 // ganhar regra própria aqui: o resto fica fechado (última regra).
 // =====================================================================
@@ -316,6 +318,28 @@ service cloud.firestore {
 
       // APAGAR: ninguém, nem o adm (só pelo console do Firebase).
       allow delete: if false;
+    }
+
+    // ---------- avisos/geral ----------
+    // O recado do adm no topo de todas as telas: texto (1 a 300 caracteres),
+    // autor (login), nome e quando (hora do servidor).
+    match /avisos/{aviso} {
+
+      // LER: quem está liberado e em dia (o adm também).
+      allow read: if aviso == 'geral' && (liberadoEmDia() || ehAdm());
+
+      // GRAVAR (criar ou trocar): só o adm, em nome próprio, só os 4 campos.
+      allow create, update: if aviso == 'geral' && ehAdm()
+        && request.resource.data.keys().hasOnly(['texto', 'autor', 'nome', 'quando'])
+        && request.resource.data.keys().hasAll(['texto', 'autor', 'nome', 'quando'])
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() >= 1 && request.resource.data.texto.size() <= 300
+        && request.resource.data.autor == request.auth.token.email
+        && request.resource.data.nome == meuCadastro().nome
+        && request.resource.data.quando == request.time;
+
+      // APAGAR: só o adm (tira o aviso do ar).
+      allow delete: if aviso == 'geral' && ehAdm();
     }
 
     // ---------- todo o resto ----------

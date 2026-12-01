@@ -124,6 +124,7 @@
 <script src="../js/login/nome-email.js"></script>
 <script src="../js/login/cadastro.js"></script>
 <script src="../js/login/usuarios.js"></script>
+<script src="../js/login/aviso-geral.js"></script>
 
 <script>
 /* ---------------------------------------------------------------------
@@ -369,6 +370,16 @@ async function rodaTestes(){
     confere('Login não muda por aqui (pedido com login é recusado)', !!mudancaUsuario(u, { login: 'outro@conferencia.local' }).erro);
     confere('Situação desconhecida: recusada', !!mudancaUsuario(u, { status: 'ativo' }).erro);
     confere('Nada mudou: não grava', !!mudancaUsuario(u, { status: 'aguardando' }).erro);
+  });
+
+  await teste('Aviso geral: texto conferido antes de gravar', () => {
+    confere('Texto normal → grava igual, sem os espaços das pontas',
+      confereAvisoGeral('  Sistema fora do ar amanhã às 8h.  ').texto === 'Sistema fora do ar amanhã às 8h.');
+    confere('Quebra de linha, tabulação e espaços repetidos → um espaço só',
+      confereAvisoGeral('Linha 1\n\nLinha\t2   fim').texto === 'Linha 1 Linha 2 fim', confereAvisoGeral('Linha 1\n\nLinha\t2   fim').texto);
+    confere('Vazio ou só espaços → recusado', !!confereAvisoGeral('').erro && !!confereAvisoGeral('   \n ').erro && !!confereAvisoGeral(null).erro);
+    confere('300 caracteres → aceito; 301 → recusado', confereAvisoGeral('a'.repeat(300)).texto.length === 300 && !!confereAvisoGeral('a'.repeat(301)).erro);
+    confere('HTML fica como texto (a tela usa textContent)', confereAvisoGeral('<b>oi</b>').texto === '<b>oi</b>');
   });
 
   await teste('60 dias sem entrar: bloqueado (o adm nunca)', () => {

@@ -196,6 +196,11 @@
 
   <main>
 
+    <!-- aviso geral do adm, em cima de todas as telas (js/telas/aviso-geral.js; texto por textContent) -->
+    <div class="mensagem mensagem-aviso aviso-geral" id="avisoGeral" role="status" hidden>
+      <b>Aviso do administrador:</b> <span id="avisoGeralTexto"></span>
+    </div>
+
     <!-- ===================== INÍCIO ===================== -->
     <section class="tela" id="tela-inicio" aria-labelledby="titulo-inicio" hidden>
       <header class="tela-cabecalho">
@@ -715,6 +720,31 @@
       </div>
     </section>
 
+    <!-- ===================== AVISO GERAL (Administração) =====================
+         O adm escreve o recado do topo de todas as telas. Desenhada pelo js/telas/aviso-geral.js. -->
+    <section class="tela" id="tela-aviso-geral" aria-labelledby="titulo-aviso-geral" hidden>
+      <header class="tela-cabecalho">
+        <h1 id="titulo-aviso-geral">Aviso geral</h1>
+        <p class="tela-descricao">Um recado curto (até 300 caracteres, só texto) que aparece no topo de todas as telas, para todos.</p>
+      </header>
+      <p class="mensagem mensagem-alerta" id="avisoAdmSemAcesso">Só o administrador vê esta tela.</p>
+      <div id="avisoAdmArea" hidden>
+        <p class="mensagem" id="avisoAdmMensagem" role="status" hidden></p>
+        <p class="info-resultado" id="avisoAdmNoAr"></p>
+        <div class="bloco">
+          <label class="campo">
+            <span class="campo-rotulo">Novo aviso</span>
+            <input type="text" class="campo-busca" id="avisoAdmTexto" maxlength="300" autocomplete="off">
+          </label>
+          <p class="info-resultado" id="avisoAdmContador"></p>
+          <div class="acoes">
+            <button type="button" class="botao botao-principal" id="avisoAdmGravar">Gravar aviso</button>
+            <button type="button" class="botao" id="avisoAdmApagar" disabled>Apagar aviso</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ===================== PERFIL ===================== -->
     <section class="tela" id="tela-perfil" aria-labelledby="titulo-perfil" hidden>
       <header class="tela-cabecalho">
@@ -805,6 +835,7 @@
 <script src="js/login/cadastro.js"></script>
 <script src="js/login/usuarios.js"></script>
 <script src="js/login/historico.js"></script>
+<script src="js/login/aviso-geral.js"></script>
 <script src="js/login/conta.js"></script>
 <script src="js/telas/entrada.js"></script>
 <script src="js/telas/perfil.js"></script>
@@ -814,6 +845,7 @@
 <script src="js/telas/usuarios.js"></script>
 <script src="js/telas/historico.js"></script>
 <script src="js/telas/controle-ret.js"></script>
+<script src="js/telas/aviso-geral.js"></script>
 <script src="js/login/sessao.js"></script>
 </body>
 </html>
