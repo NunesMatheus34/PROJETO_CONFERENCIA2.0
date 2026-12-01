@@ -23,13 +23,22 @@
    ficam iguais aos de antes.
    A empresa do PDF vem só do cabeçalho do topo da página 1; a coluna
    Pagador de cada boleto é só lida (pode trazer outro nome e CNPJ).
+   Beneficiário e pagador podem ser pessoa física: o documento é CNPJ ou
+   CPF. Às vezes nome, documento e banco vêm na MESMA linha
+   ("NOME 000.000.000-00 237 - BCO ..."): a linha é separada pelos formatos
+   (documento = CPF/CNPJ; banco = "NNN - NOME"), nunca por posição.
    Nada aqui completa ou corrige um campo: o que faltar vira erro.
    Precisa de js/leitura/formatos.js e js/leitura/pdf.js (linhasDoPdf, textoDaLinha).
    ===================================================================== */
 
-// Formatos do PDF do Bradesco (o CNPJ vem com 3 dígitos no 1º bloco: 003.347.747/0001-09).
+// Formatos do PDF do Bradesco (o CNPJ vem com 3 dígitos no 1º bloco: 003.347.747/0001-09;
+// o CPF vem como sempre: 000.000.000-00). DOCUMENTO = CNPJ ou CPF.
 const DATA_BRADESCO  = /^\d{2}\/\d{2}\/\d{4}$/;
 const CNPJ_BRADESCO  = /^\d{3}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/;
+const CPF_BRADESCO   = /^\d{3}\.\d{3}\.\d{3}-\d{2}$/;
+const DOCUMENTO_BRADESCO = t => CNPJ_BRADESCO.test(t) || CPF_BRADESCO.test(t);
+// Banco do beneficiário: "237 - BCO BRADESCO S.A." (3 dígitos, traço, nome).
+const BANCO_BRADESCO = /^\d{3}\s*-\s*\S/;
 const VALOR_BRADESCO = /^\d{1,3}(\.\d{3})*,\d{2}$/;
 const STATUS_BRADESCO = /^[A-ZÇÃÕÉÍ]+$/;
 const TITULO_DDA_BRADESCO = 'Boletos de Cobrança Registrados/DDA';
@@ -115,23 +124,44 @@ function colunaBradesco(x, limites){
   return 4;
 }
 
-// Separa as linhas de uma coluna em: o que vem antes do CNPJ, o CNPJ e o que vem depois.
-// Pagador: nome | CNPJ | Nº Doc.  Beneficiário: nome | CNPJ | banco.
-function parteColuna(linhas){
-  const i = linhas.findIndex(t => CNPJ_BRADESCO.test(t));
-  if(i < 0) return [linhas.join(' '), '', ''];
-  return [linhas.slice(0, i).join(' '), linhas[i], linhas.slice(i + 1).join(' ')];
+// Separa as linhas de uma coluna em: o que vem antes do documento (CNPJ ou CPF), o documento
+// e o que vem depois. Pagador: nome | documento | Nº Doc.  Beneficiário: nome | documento | banco.
+// Jeito 1: o documento sozinho numa linha. Jeito 2: o documento grudado no nome (e, em geral,
+// o resto na MESMA linha); aí o resto só é aceito se tiver o formato esperado
+// (ehResto: banco "NNN - NOME" ou o Nº Doc.).
+// Sem o formato esperado, a linha não é separada e o documento fica faltando (vira erro).
+function parteColuna(linhas, ehResto){
+  const i = linhas.findIndex(DOCUMENTO_BRADESCO);
+  if(i >= 0) return [linhas.slice(0, i).join(' '), linhas[i], linhas.slice(i + 1).join(' ')];
+  for(let k = 0; k < linhas.length; k++){
+    const palavras = linhas[k].split(' ');
+    const j = palavras.findIndex(DOCUMENTO_BRADESCO);
+    if(j < 0) continue;
+    const resto = [palavras.slice(j + 1).join(' '), ...linhas.slice(k + 1)].filter(Boolean).join(' ');
+    if(!ehResto(resto)) break;
+    const antes = [...linhas.slice(0, k), palavras.slice(0, j).join(' ')].filter(Boolean).join(' ');
+    return [antes, palavras[j], resto];
+  }
+  return [linhas.join(' '), '', ''];
 }
+
+// O que pode vir depois do documento na mesma linha: no beneficiário, o banco ("237 - BCO ...");
+// no pagador, o Nº Doc. (uma palavra só, ex.: "0000000A07" ou "*****").
+const RESTO_BENEFICIARIO = t => BANCO_BRADESCO.test(t);
+const RESTO_PAGADOR = t => /^\S+$/.test(t);
 
 // Lê os boletos do PDF do Bradesco. palavrasPdf = o que lerPalavrasPdf devolve.
 // Devolve { arquivo, ehDda, empresa, operacao, periodo, boletos, qtdRS, total, erros }.
 // Cada boleto: { n, venc, limite, pagador, pagadorCnpj, docTexto, doc, beneficiario,
 //   cnpj, banco, status, valor, arquivo }. doc = null quando o Nº Doc. é só asteriscos.
+//   cnpj e pagadorCnpj guardam o documento como veio: CNPJ ou CPF.
 // erros: o que impede a "Leitura OK" (campo faltando, valores "R$" ≠ boletos lidos...).
+// naoLidos: os boletos com campo faltando ({ n, beneficiario, valor, arquivo, falta }), para a
+//   tela poder conferir só com os lidos quando a pessoa pedir ("Conferir mesmo assim").
 function leitorBradesco(palavrasPdf, arquivo){
   const todas = palavrasPdf.palavras;
   const linhas = linhasDoPdf(todas);
-  const info = { arquivo, ...topoBradesco(linhas), boletos: [], qtdRS: 0, total: 0, erros: [] };
+  const info = { arquivo, ...topoBradesco(linhas), boletos: [], naoLidos: [], qtdRS: 0, total: 0, erros: [] };
   if(!info.ehDda){ info.erros.push(`não é o DDA do Bradesco (falta o título "${TITULO_DDA_BRADESCO}")`); return info; }
 
   const cabecalhos = cabecalhosBradesco(todas);
@@ -169,8 +199,8 @@ function leitorBradesco(palavrasPdf, arquivo){
       });
     });
     const datas = col[1].filter(t => DATA_BRADESCO.test(t));
-    const [pagador, pagadorCnpj, docTexto] = parteColuna(col[2]);
-    const [beneficiario, cnpj, banco] = parteColuna(col[3]);
+    const [pagador, pagadorCnpj, docTexto] = parteColuna(col[2], RESTO_PAGADOR);
+    const [beneficiario, cnpj, banco] = parteColuna(col[3], RESTO_BENEFICIARIO);
     const valores = col[4].join(' ').replace(/R\$/g, ' ').split(/\s+/).filter(t => VALOR_BRADESCO.test(t));
     const b = {
       n: k + 1, venc: datas[0] || '', limite: datas[1] || '', pagador, pagadorCnpj, docTexto,
@@ -180,9 +210,12 @@ function leitorBradesco(palavrasPdf, arquivo){
     };
     // pagador e CNPJ do pagador não são obrigatórios: a coluna Pagador não trava nada
     // (a empresa vem do cabeçalho do topo). O Nº Doc. continua obrigatório.
-    const falta = [['venc', 'vencimento'], ['limite', 'limite de pagamento'], ['docTexto', 'Nº Doc.'], ['beneficiario', 'beneficiário'], ['cnpj', 'CNPJ do beneficiário'], ['banco', 'banco'], ['valor', 'valor']]
+    const falta = [['venc', 'vencimento'], ['limite', 'limite de pagamento'], ['docTexto', 'Nº Doc.'], ['beneficiario', 'beneficiário'], ['cnpj', 'CPF/CNPJ do beneficiário'], ['banco', 'banco'], ['valor', 'valor']]
       .filter(([campo]) => b[campo] === null || b[campo] === '').map(([, nome]) => nome);
-    if(falta.length) info.erros.push(`boleto ${b.n} (${beneficiario || '?'}): faltou ${falta.join(', ')}`);
+    if(falta.length){
+      info.erros.push(`boleto ${b.n} (${beneficiario || '?'}): faltou ${falta.join(', ')}`);
+      info.naoLidos.push({ n: b.n, beneficiario, valor: b.valor, arquivo, falta });
+    }
     info.boletos.push(b);
   });
 

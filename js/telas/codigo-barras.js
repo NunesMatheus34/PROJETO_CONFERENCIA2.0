@@ -18,10 +18,10 @@ const elCb = id => document.getElementById(id);
 // pedido: número da última leitura pedida (leitura antiga que termina depois é descartada).
 const telaCb = { arquivo:null, resultado:null, empresa:null, desenho:null, pedido:0 };
 
-// Estado da conferência B, um lado para cada caixa ('a' e 'b'):
+// empresa escolhida, títulos lidos do relatório, alerta do arquivo, aviso (Rubi "1 / 4") e número da leitura.
 // empresa escolhida, títulos lidos do relatório, alerta do arquivo e número da leitura.
 const telaRr = {
-  lados: { a: { empresa:null, titulos:null, alerta:'', pedido:0 }, b: { empresa:null, titulos:null, alerta:'', pedido:0 } },
+  lados: { a: { empresa:null, titulos:null, alerta:'', aviso:'', pedido:0 }, b: { empresa:null, titulos:null, alerta:'', aviso:'', pedido:0 } },
   resultado:null, desenho:null, empresas:null,
 };
 
@@ -42,7 +42,7 @@ function recomecaCb(){
   telaCb.pedido++;
   Object.assign(telaCb, { arquivo:null, resultado:null, empresa:null });
   preparaCaixaEnvio(elCb('cbCaixa'), false, 'Nenhum arquivo escolhido');
-  limpaMensagem(elCb('cbAlerta')); limpaMensagem(elCb('cbAviso'));
+  limpaMensagem(elCb('cbAlerta')); limpaMensagem(elCb('cbAviso')); limpaMensagem(elCb('cbAvisoRelatorio'));
   elCb('cbResultado').hidden = true;
   if(telaCb.desenho) telaCb.desenho.limpa();
   elCb('cbConferir').disabled = true;
@@ -53,7 +53,7 @@ function recomecaCb(){
 function recebeArquivoCb(arquivo){
   telaCb.pedido++;
   Object.assign(telaCb, { arquivo, resultado:null });
-  limpaMensagem(elCb('cbAlerta')); limpaMensagem(elCb('cbAviso'));
+  limpaMensagem(elCb('cbAlerta')); limpaMensagem(elCb('cbAviso')); limpaMensagem(elCb('cbAvisoRelatorio'));
   elCb('cbResultado').hidden = true;
   elCb('cbConferir').disabled = false;
   elCb('cbBaixar').disabled = true;
@@ -63,7 +63,7 @@ function recebeArquivoCb(arquivo){
 async function confereCb(){
   if(!telaCb.arquivo) return;
   const meu = ++telaCb.pedido;
-  limpaMensagem(elCb('cbAlerta')); limpaMensagem(elCb('cbAviso'));
+  limpaMensagem(elCb('cbAlerta')); limpaMensagem(elCb('cbAviso')); limpaMensagem(elCb('cbAvisoRelatorio'));
   let leitura;
   try{ leitura = await lerMatrizComTexto(telaCb.arquivo); }
   catch(err){
@@ -90,10 +90,13 @@ async function confereCb(){
   mostraResultadoCb();
 }
 
-// Desenha cartões, abas e tabela da conferência A, a linha de informação e o aviso
-// dos códigos ilegíveis (gravados como número pelo Excel: ficaram de fora).
+// Desenha cartões, abas e tabela da conferência A, a linha de informação, o aviso
+// dos códigos ilegíveis (gravados como número pelo Excel: ficaram de fora) e o aviso
+// amarelo do relatório da Rubi com "Empresa(s): 1 / 4".
 function mostraResultadoCb(){
   const r = telaCb.resultado;
+  if(r.aviso) mostraMensagem(elCb('cbAvisoRelatorio'), 'aviso', r.aviso);
+  else limpaMensagem(elCb('cbAvisoRelatorio'));
   elCb('cbInfo').textContent = `Relatório: ${telaCb.empresa ? telaCb.empresa.nome : 'empresa não reconhecida pela 1ª linha'} · ` +
     `${r.titulos.length} ${r.titulos.length === 1 ? 'título' : 'títulos'} com código de barras (40+ dígitos) e saldo`;
   if(r.ilegiveis.length){
@@ -172,7 +175,7 @@ function recomecaLadoRr(lado){
   const { seletor, caixa } = elementosLadoRr(lado);
   s.pedido++;
   s.empresa = EMPRESAS.find(e => e.id === seletor.value && empresaPermitida(e)) || null;
-  s.titulos = null; s.alerta = '';
+  s.titulos = null; s.alerta = ''; s.aviso = '';
   preparaCaixaEnvio(caixa, !s.empresa, s.empresa ? 'Nenhum arquivo escolhido' : 'Escolha a empresa primeiro');
   apagaResultadoRr();
 }
@@ -197,17 +200,18 @@ async function recebeRelatorioRr(lado, arquivo){
   const s = telaRr.lados[lado];
   const meu = ++s.pedido;
   const empresa = s.empresa;
-  s.titulos = null; s.alerta = '';
+  s.titulos = null; s.alerta = ''; s.aviso = '';
   apagaResultadoRr();
-  let alerta = '', titulos = null;
+  let alerta = '', aviso = '', titulos = null;
   try{
     const leitura = await lerMatrizComTexto(arquivo);
     alerta = checaRelatorioCruzado(empresa, leitura.matriz);
+    aviso = avisoRelatorioConsolidado(empresa, leitura.matriz, 'no resultado');
     if(!alerta){ const t = extraiTitulosRelatorio(leitura); alerta = t.erro; titulos = t.titulos; }
   }catch(err){ alerta = 'Não consegui ler o relatório: ' + (err.message || err); }
   if(meu !== s.pedido || s.empresa !== empresa) return;
   if(alerta){ s.alerta = alerta; recusaArquivoRr(elementosLadoRr(lado).caixa); }
-  else s.titulos = titulos;
+  else{ s.titulos = titulos; s.aviso = aviso; }
   mostraAlertasRr();
 }
 
@@ -218,8 +222,8 @@ function recusaArquivoRr(caixa){
   nome.textContent = nome.textContent.replace(/^✓/, '✗');
 }
 
-// Mostra os alertas do momento (arquivo de outra empresa, as duas empresas iguais...)
-// e libera o Conferir só com os dois relatórios aprovados e de empresas diferentes.
+// Mostra os alertas do momento (arquivo de outra empresa, as duas empresas iguais...),
+// o aviso amarelo de relatório da Rubi com "Empresa(s): 1 / 4" e libera o Conferir só com os dois relatórios aprovados e de empresas diferentes.
 function mostraAlertasRr(){
   const { a, b } = telaRr.lados;
   const alertas = [];
@@ -232,6 +236,7 @@ function mostraAlertasRr(){
     caixa.replaceChildren(...alertas.map(t => cria('p', '', '⚠ ' + t)));
     caixa.hidden = false;
   }else limpaMensagem(caixa);
+  mostraMensagens(elCb('rrAviso'), 'aviso', [a.aviso && '1º relatório: ' + a.aviso, b.aviso && '2º relatório: ' + b.aviso]);
   elCb('rrConferir').disabled = !(a.titulos && b.titulos && !iguais);
   elCb('rrBaixar').disabled = !telaRr.resultado;
 }

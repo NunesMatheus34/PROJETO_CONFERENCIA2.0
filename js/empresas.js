@@ -8,7 +8,8 @@
      - número em A1 e nome em B1: A1 = 5, B1 = "CRV INDUSTRIAL LTDA".
    CRV ou Rubi pelo nome; matriz ou filial pelo número do começo da linha.
    Na Rubi, o campo "Empresa(s): 1 / 4 /" com outra empresa além da escolhida
-   indica relatório consolidado (alertaRelatorioConsolidado): não confere.
+   indica relatório que pode trazer a outra empresa junto
+   (avisoRelatorioConsolidado): confere normalmente e mostra um aviso amarelo.
    Precisa de js/leitura/formatos.js (normaliza).
    ===================================================================== */
 
@@ -50,12 +51,14 @@ function empresasDoRelatorio(matriz){
 }
 
 // Relatório "consolidado" da Rubi: tirado no sistema com mais de uma empresa
-// ("Empresa(s): 1 / 4 /"), as linhas das duas empresas vêm misturadas e a conferência
-// sairia errada. Se a lista tiver mais de uma empresa e alguma além da escolhida, devolve o texto do
-// alerta (e a conferência não roda); senão ''. Vale SÓ para a Rubi: nos relatórios da
-// CRV o campo diz "1 / 5" mesmo quando a empresa foi tirada separada, então lá não é usado.
+// ("Empresa(s): 1 / 4 /"), pode trazer títulos da outra empresa junto. NÃO bloqueia
+// (pedido do usuário em 01/12/2026: o sistema às vezes diz "1 / 4" mesmo tirado certo):
+// a conferência roda e a tela mostra este aviso amarelo. Se a lista tiver mais de uma empresa
+// e alguma além da escolhida, devolve o texto do aviso; senão ''. Vale SÓ para a Rubi: nos
+// relatórios da CRV o campo diz "1 / 5" mesmo quando a empresa foi tirada separada.
 // empresa = a escolhida (da tabela EMPRESAS); só olha relatório cuja 1ª linha é da Rubi.
-function alertaRelatorioConsolidado(empresa, matriz){
+// onde = onde os títulos da outra empresa apareceriam (ex.: "em 'Só no sistema'").
+function avisoRelatorioConsolidado(empresa, matriz, onde){
   if(!empresa || empresa.grupo !== 'RUBI') return '';
   const primeira = (matriz && matriz[0]) || [];
   const texto = normaliza(primeira.filter(c => c !== null && c !== undefined && c !== '').map(String).join(' ')).replace(/\s+/g, ' ');
@@ -63,5 +66,5 @@ function alertaRelatorioConsolidado(empresa, matriz){
   const lista = empresasDoRelatorio(matriz);
   // só uma empresa na lista: não é consolidado (se for a outra, o alerta é o de "outra empresa")
   if(lista.length < 2 || !lista.some(n => n !== empresa.numero)) return '';
-  return `Este relatório tem mais de uma empresa (${lista.join(' / ')}). Tire no sistema só a empresa ${empresa.nome} e envie de novo.`;
+  return `O relatório diz Empresa(s): ${lista.join(' / ')}. Se aparecerem títulos da outra empresa ${onde}, tire o relatório só com a empresa da conferência.`;
 }

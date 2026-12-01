@@ -21,7 +21,10 @@
      Relatório contra relatório (vencimento diferente casa, valor diferente
      não casa, mesmo código nas duas empresas fica vermelho, a mesma linha
      nos dois relatórios sai da conferência e vai para a aba própria) e o
-     alerta de relatório consolidado da Rubi ("Empresa(s): 1 / 4 /") e a
+     aviso (sem bloquear) do relatório da Rubi com "Empresa(s): 1 / 4 /",
+     o beneficiário/pagador com CPF (sozinho ou na mesma linha do nome e do
+     banco), o "Conferir mesmo assim" com boletos não lidos, as colunas
+     Cód. fornecedor e Título de "Datas divergentes" e a
      Conferência de boletos (os testes do projeto antigo: agrupado, agrupado
      grande, só valor, NF de 2 dígitos, cedido, não fecha, NF com 1 dígito
      diferente, código do sistema, folha, 2 vencimentos, Excel lido de volta;
@@ -113,6 +116,9 @@
 <script src="../js/telas/codigo-barras.js"></script>
 <!-- só para desenhar linhas da tabela (textContent e Copiar); a tela não é ligada aqui -->
 <script src="../js/telas/boletos.js"></script>
+<!-- só para as colunas da tabela da Conferência DDA (Cód. fornecedor e Título); a tela não é ligada aqui -->
+<script src="../js/telas/conferencia-dda.js"></script>
+<script src="../js/telas/dda-bradesco.js"></script>
 <!-- login: a conversão nome → e-mail interno, a regra da senha e os dados do cadastro novo
      (só funções que não falam com o Firebase são chamadas aqui) -->
 <script src="../js/login/nome-email.js"></script>
@@ -595,10 +601,11 @@ async function rodaTestes(){
     ['Vencimento', 'Beneficiário', 'Nosso Número', 'Pagador', 'Valor'],
     ...boletos.map((b, i) => [b.venc, b.nome, String(900000 + i), 'EMPRESA FICTICIA', b.valor]),
   ];
-  // relatório do sistema fictício: 1ª linha da empresa, 6 linhas de topo, títulos depois (A venc, C nome, D NF, P saldo)
+  // relatório do sistema fictício: 1ª linha da empresa, 6 linhas de topo, títulos depois
+  // (A venc, B código do fornecedor, C nome, D NF, P saldo)
   const relatorioFicticio = (primeiraLinha, titulos) => [
-    [primeiraLinha], [], [], [], [], ['Vencto', null, 'Fornecedor', 'Título'],
-    ...titulos.map(t => { const l = new Array(16).fill(null); l[0] = t.venc; l[2] = t.nome; l[3] = t.nf; l[15] = t.valor; return l; }),
+    [primeiraLinha], [], [], [], [], ['Vencto', 'Código', 'Fornecedor', 'Título'],
+    ...titulos.map(t => { const l = new Array(16).fill(null); l[0] = t.venc; l[1] = t.cod || null; l[2] = t.nome; l[3] = t.nf; l[15] = t.valor; return l; }),
   ];
   const LINHA_CRV_FILIAL = '5 CRV INDUSTRIAL LTDA      Empresa(s): 1 / 5 /   Data/Hora : 01/01/26 08:00:00';
 
@@ -612,7 +619,7 @@ async function rodaTestes(){
   ];
   const TITULOS = [
     { venc:'20/11/2026', nome:'ALFA FICTICIA PECAS',       nf:'1001', valor:100.00 },
-    { venc:'25/11/2026', nome:'BETA FICTICIA TINTAS',      nf:'1002', valor:200.00 },
+    { venc:'25/11/2026', nome:'BETA FICTICIA TINTAS',      nf:'01002', cod:'00042', valor:200.00 },
     { venc:'20/11/2026', nome:'GAMA FICTICIA MOVEIS',      nf:'1003', valor:300.00 },
     { venc:'20/11/2026', nome:'ZETA FICTICIA LONAS',       nf:'1005', valor:500.00 },   // Só no sistema
     { venc:'20/11/2026', nome:'EPSILON FICTICIA VIDROS',   nf:'1006', valor:600.01 },
@@ -640,6 +647,41 @@ async function rodaTestes(){
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(await montaExcel(abas));
     confere('Excel gerado abre e tem as 5 abas', wb.worksheets.length === 5 && wb.worksheets[0].name === 'Conferidos', wb.worksheets.map(w => w.name).join(' · '));
+  });
+
+  await teste('Conferência DDA: Cód. fornecedor e Título em "Datas divergentes"', async () => {
+    const r = conferir(leitorSantander(ddaSantanderFicticio(crvFilial, BOLETOS)), extraiSistema(relatorioFicticio(LINHA_CRV_FILIAL, TITULOS)));
+    const data = abasExcelDda(r, 'santander', 'todas').find(a => a.status === 'data');
+    const iCod = data.colunas.findIndex(c => c.cab === 'Cód. fornecedor'), iTit = data.colunas.findIndex(c => c.cab === 'Título');
+    confere('Santander: Excel de Datas divergentes com Cód. fornecedor "00042" e Título "01002" (texto, zeros à esquerda)',
+      iCod >= 0 && iTit >= 0 && data.linhas[0][iCod] === '00042' && data.linhas[0][iTit] === '01002' &&
+      data.colunas[iCod].fmt === '@' && data.colunas[iTit].fmt === '@', data.linhas[0].join(' | '));
+    const itau = abasExcelDda(r, 'itau', 'todas').find(a => a.status === 'data');
+    const jCod = itau.colunas.findIndex(c => c.cab === 'Cód. fornecedor');
+    confere('Itaú: as mesmas duas colunas na aba Datas divergentes', jCod >= 0 && itau.linhas[0][jCod] === '00042' &&
+      itau.linhas[0].length === itau.colunas.length, itau.colunas.map(c => c.cab).join(' · '));
+    confere('As outras abas não ganham as colunas', abasExcelDda(r, 'santander', 'todas').filter(a => a.status !== 'data')
+      .every(a => !a.colunas.some(c => c.cab === 'Cód. fornecedor')), '');
+    // CRV no formato "Cliente" / "Duplicata": as colunas saem pelo nome do cabeçalho
+    const crv = colunasCodigoTituloSistema([['5 CRV INDUSTRIAL LTDA'], [], [], ['Vencto.', 'Cliente', null, 'Duplicata', 'Des']]);
+    confere('CRV: "Cliente" = código do fornecedor, "Duplicata" = título', crv.codigo === 1 && crv.titulo === 3, JSON.stringify(crv));
+    // código gravado como NÚMERO com formato de zeros: lido pelo texto da célula (cell.w)
+    const linhas = relatorioFicticio(LINHA_CRV_FILIAL, TITULOS);
+    const leitura = await lerMatrizComTexto(excelFicticio(linhas, { B8: { t:'n', v:42, z:'00000' } }));
+    const beta = extraiSistema(leitura.matriz, leitura.textoDe).find(t => /BETA/.test(t.nome));
+    confere('Código gravado como número (42, mostrado 00042) → "00042" pelo texto da célula', beta.codigoTexto === '00042', beta.codigoTexto);
+    // tela: as colunas só aparecem na aba Datas divergentes
+    const area = document.createElement('div');
+    const desenho = ligaResultado({ area, status: STATUS_DDA, colunas: colunasTelaDda('santander'), soma: somaValores, busca: buscaCasa, vazio: MSG_VAZIO_DDA });
+    desenho.mostra(linhasDda(r));
+    const cabecalhos = () => [...area.querySelectorAll('thead th')].map(th => th.textContent);
+    const naOk = cabecalhos();
+    area.querySelector('[data-status="data"]').click();
+    const naData = cabecalhos();
+    const celulas = [...area.querySelectorAll('tbody td')].map(td => td.textContent);
+    confere('Tela: Cód. fornecedor e Título só na aba Datas divergentes, com o texto do relatório',
+      !naOk.includes('Cód. fornecedor') && naData.includes('Cód. fornecedor') && naData.includes('Título') &&
+      celulas.includes('00042') && celulas.includes('01002'), naData.join(' · ') + ' / ' + celulas.join(' · '));
   });
 
   await teste('Conferência DDA: travas de empresa, banco e conta', () => {
@@ -807,27 +849,105 @@ async function rodaTestes(){
       lSemTopo.empresa === null && avSemTopo.situacao === 'erro' && avSemTopo.erros.some(e => /não achei a empresa/.test(e)), avSemTopo.erros.join(' · '));
   });
 
-  await teste('Relatório consolidado da Rubi ("Empresa(s): 1 / 4 /")', () => {
+  await teste('Relatório da Rubi com "Empresa(s): 1 / 4 /": confere com aviso (não bloqueia)', () => {
     const rel = primeira => [[primeira], ['Duplicatas em Aberto']];
     const CONSOLIDADO = rel('4 RUBIATABA INDUSTRIAL S A      Empresa(s): 1 / 4 /   Data/Hora : 01/12/26 09:00:00');
     const SO_FILIAL   = rel('4 RUBIATABA INDUSTRIAL S A      Empresa(s): 4 /   Data/Hora : 01/12/26 09:00:00');
-    const ESPERADO = 'Este relatório tem mais de uma empresa (1 / 4). Tire no sistema só a empresa Rubi Filial e envie de novo.';
-    confere('Conferência DDA: "1 / 4 /" com Rubi Filial escolhida → alerta e não confere', checaRelatorioDda(rubiFilial, CONSOLIDADO) === ESPERADO,
+    const AVISO_DDA = "O relatório diz Empresa(s): 1 / 4. Se aparecerem títulos da outra empresa em 'Só no sistema', tire o relatório só com a empresa da conferência.";
+    confere('Conferência DDA: "1 / 4 /" com Rubi Filial escolhida → NÃO bloqueia', checaRelatorioDda(rubiFilial, CONSOLIDADO) === '',
       checaRelatorioDda(rubiFilial, CONSOLIDADO));
-    confere('Conferência DDA: "4 /" com Rubi Filial escolhida → confere', checaRelatorioDda(rubiFilial, SO_FILIAL) === '', checaRelatorioDda(rubiFilial, SO_FILIAL));
+    confere('Conferência DDA: "1 / 4 /" → aviso amarelo com o texto combinado', avisoRelatorioDda(rubiFilial, CONSOLIDADO) === AVISO_DDA,
+      avisoRelatorioDda(rubiFilial, CONSOLIDADO));
+    confere('Conferência DDA: "4 /" com Rubi Filial escolhida → confere sem aviso',
+      checaRelatorioDda(rubiFilial, SO_FILIAL) === '' && avisoRelatorioDda(rubiFilial, SO_FILIAL) === '', avisoRelatorioDda(rubiFilial, SO_FILIAL));
     const matrizConsolidada = rel('1 RUBIATABA INDUSTRIAL S A      Empresa(s): 1 / 4 /   Data/Hora : 01/12/26 09:00:00');
-    confere('Conferência DDA: "1 / 4 /" começando com 1 e Rubi Filial escolhida → o mesmo alerta de consolidado',
-      checaRelatorioDda(rubiFilial, matrizConsolidada) === ESPERADO, checaRelatorioDda(rubiFilial, matrizConsolidada));
-    confere('Código de barras (relatório contra relatório): "1 / 4 /" com Rubi Filial → alerta; "4 /" → aceito',
-      checaRelatorioCruzado(rubiFilial, CONSOLIDADO) === ESPERADO && checaRelatorioCruzado(rubiFilial, SO_FILIAL) === '', checaRelatorioCruzado(rubiFilial, CONSOLIDADO));
+    confere('Relatório da Rubi Matriz ("1 ... 1 / 4 /") com Rubi Filial escolhida → continua bloqueado (outra empresa)',
+      /é da Rubi Matriz/.test(checaRelatorioDda(rubiFilial, matrizConsolidada)), checaRelatorioDda(rubiFilial, matrizConsolidada));
+    confere('Código de barras (relatório contra relatório): "1 / 4 /" com Rubi Filial → aceito, com aviso',
+      checaRelatorioCruzado(rubiFilial, CONSOLIDADO) === '' && /Empresa\(s\): 1 \/ 4\. Se aparecerem/.test(avisoRelatorioConsolidado(rubiFilial, CONSOLIDADO, 'no resultado')),
+      checaRelatorioCruzado(rubiFilial, CONSOLIDADO));
     const cb = conferirCodigoBarras({ matriz: CONSOLIDADO });
-    confere('Código de barras (um relatório): "1 / 4 /" da Rubi Filial → alerta e não confere', cb.erro === ESPERADO, cb.erro || 'conferiu');
+    confere('Código de barras (um relatório): "1 / 4 /" não dá mais o erro de consolidado',
+      !/Empresa\(s\)|mais de uma empresa/.test(cb.erro || ''), cb.erro || 'conferiu');
     const crv = rel('5 CRV INDUSTRIAL LTDA      Empresa(s): 1 / 5 /   Data/Hora : 01/12/26 09:00:00');
     const crvFilial = EMPRESAS.find(e => e.id === 'crv-filial');
-    confere('CRV: "Empresa(s): 1 / 5 /" NÃO é usado → sem alerta de consolidado', checaRelatorioDda(crvFilial, crv) === '' &&
-      alertaRelatorioConsolidado(crvFilial, crv) === '', checaRelatorioDda(crvFilial, crv));
+    confere('CRV: "Empresa(s): 1 / 5 /" NÃO é usado → sem aviso', checaRelatorioDda(crvFilial, crv) === '' &&
+      avisoRelatorioDda(crvFilial, crv) === '', avisoRelatorioDda(crvFilial, crv));
     const soMatriz = rel('1 RUBIATABA INDUSTRIAL S A      Empresa(s): 1 /   Data/Hora : 01/12/26 09:00:00');
-    confere('Rubi Matriz com "1 /" → confere', checaRelatorioDda(rubiMatriz, soMatriz) === '', checaRelatorioDda(rubiMatriz, soMatriz));
+    confere('Rubi Matriz com "1 /" → confere sem aviso', checaRelatorioDda(rubiMatriz, soMatriz) === '' && avisoRelatorioDda(rubiMatriz, soMatriz) === '', '');
+  });
+
+  await teste('Bradesco: beneficiário e pagador com CPF', async () => {
+    // CPF fictício de teste (111.444.777-35, DV certo). Jeito 1: cada coisa na sua linha.
+    const cpfSeparado = [{ pagador:'PESSOA PAGADORA FICTICIA', pagadorCnpj:'111.444.777-35', benef:'PESSOA FICTICIA DA SILVA',
+      cnpj:'111.444.777-35', banco:'237 - BCO BRADESCO S.A.', venc:'20/11/2026', limite:'20/12/2026', doc:'0005009', valor:'6.000,00' }];
+    const a = await lePdfFicticio(textosDdaBradesco(rubiFilial.cnpj, cpfSeparado), 'Bradesco_cpf_1.pdf');
+    const ba = a.boletos[0];
+    confere('CPF numa linha só: beneficiário, CPF, banco e pagador lidos, Leitura OK',
+      !a.erros.length && ba.beneficiario === 'PESSOA FICTICIA DA SILVA' && ba.cnpj === '111.444.777-35' && ba.banco === '237 - BCO BRADESCO S.A.' &&
+      ba.pagadorCnpj === '111.444.777-35' && ba.doc === '0005009' && avaliaPdfBradesco(a, rubiFilial, []).situacao === 'ok',
+      a.erros.join(' · ') || `${ba.beneficiario} | ${ba.cnpj} | ${ba.banco}`);
+    // Jeito 2: nome, documento e banco (ou Nº Doc.) na MESMA linha, como no PDF do banco
+    // (nomes curtos: no PDF fictício a linha inteira tem que caber na largura da coluna)
+    const mesmaLinha = [{ pagador:'PG FICTICIA 111.444.777-35 0005009', pagadorCnpj:'', doc:'',
+      benef:'PF FICTICIA 111.444.777-35 237 - BCO X', cnpj:'', banco:'',
+      venc:'20/11/2026', limite:'20/12/2026', valor:'6.000,00' }];
+    const b = await lePdfFicticio(textosDdaBradesco(rubiFilial.cnpj, mesmaLinha).filter(t => t.texto), 'Bradesco_cpf_2.pdf');
+    const bb = b.boletos[0];
+    confere('Nome, CPF e banco na mesma linha → separados pelos formatos, Leitura OK',
+      !b.erros.length && bb.beneficiario === 'PF FICTICIA' && bb.cnpj === '111.444.777-35' && bb.banco === '237 - BCO X',
+      b.erros.join(' · ') || `${bb.beneficiario} | ${bb.cnpj} | ${bb.banco}`);
+    confere('Pagador: nome, CPF e Nº Doc. na mesma linha → separados', bb.pagador === 'PG FICTICIA' &&
+      bb.pagadorCnpj === '111.444.777-35' && bb.doc === '0005009', `${bb.pagador} | ${bb.pagadorCnpj} | ${bb.doc}`);
+    const cnpjMesmaLinha = [{ ...BOLETOS_PDF[0], benef:'ALFA 011.111.111/0001-11 237 - BCO X', cnpj:'', banco:'' }];
+    const c = await lePdfFicticio(textosDdaBradesco(rubiMatriz.cnpj, cnpjMesmaLinha).filter(t => t.texto), 'Bradesco_cpf_3.pdf');
+    confere('CNPJ e banco na mesma linha do nome → também separados', !c.erros.length && c.boletos[0].cnpj === '011.111.111/0001-11' &&
+      c.boletos[0].beneficiario === 'ALFA' && c.boletos[0].banco === '237 - BCO X', c.erros.join(' · ') || c.boletos[0].beneficiario);
+    // depois do documento vem algo que NÃO é banco "NNN - NOME": não separa nada, vira erro
+    const semBanco = [{ ...mesmaLinha[0], benef:'PF FICTICIA 111.444.777-35 SEM CODIGO' }];
+    const d = await lePdfFicticio(textosDdaBradesco(rubiFilial.cnpj, semBanco).filter(t => t.texto), 'Bradesco_cpf_4.pdf');
+    confere('Depois do CPF sem o formato "NNN - NOME" → não adivinha: faltou CPF/CNPJ e banco',
+      d.erros.some(e => /faltou CPF\/CNPJ do beneficiário, banco/.test(e)) && d.boletos[0].cnpj === '', d.erros.join(' · '));
+  });
+
+  await teste('Bradesco: "Conferir mesmo assim" com boletos não lidos', async () => {
+    // 2º boleto com o banco faltando (depois do CPF não vem "NNN - NOME"): não é lido
+    const doisBoletos = [
+      { ...BOLETOS_PDF[0], pagadorCnpj:'0' + rubiFilial.cnpj },
+      { pagador:'EMPRESA FICTICIA S.A.', pagadorCnpj:'0' + rubiFilial.cnpj, benef:'PF FICTICIA 111.444.777-35 SEM BANCO',
+        cnpj:'', banco:'', venc:'20/11/2026', limite:'20/12/2026', doc:'0005010', valor:'500,00' },
+    ];
+    const l = await lePdfFicticio(textosDdaBradesco(rubiFilial.cnpj, doisBoletos).filter(t => t.texto), 'Bradesco_parcial.pdf');
+    const av = avaliaPdfBradesco(l, rubiFilial, []);
+    confere('Só boleto não lido e a contagem de "R$" fecha → situação "parcial" (não é Leitura OK)',
+      av.situacao === 'parcial' && l.qtdRS === 2 && l.naoLidos.length === 1 && l.naoLidos[0].n === 2 && l.naoLidos[0].valor === 500,
+      av.situacao + ' · ' + av.erros.join(' · '));
+    const { boletos, naoLidos } = boletosDosPdfsBradesco([l]);
+    confere('Na conferência entram só os boletos lidos; o não lido sai listado com PDF, número, beneficiário e valor',
+      boletos.length === 1 && boletos[0].beneficiario === 'ALFA FICTICIA PECAS LTDA' && naoLidos.length === 1 &&
+      naoLidos[0].arquivo === 'Bradesco_parcial.pdf' && naoLidos[0].n === 2 && /PF FICTICIA/.test(naoLidos[0].beneficiario),
+      `${boletos.length} boletos, ${naoLidos.length} não lidos`);
+    const titulos = [
+      { venc:'20/11/2026', codigo:1, nome:'ALFA FICTICIA PECAS', doc:'1', valor:1234.56 },
+      { venc:'20/11/2026', codigo:2, nome:'PESSOA FICTICIA',     doc:'2', valor:500 },
+      { venc:'20/11/2026', codigo:3, nome:'ZETA FICTICIA',       doc:'3', valor:70 },
+    ];
+    const r = conferirBradesco(boletos, titulos, naoLidos);
+    const marcados = r.soSis.filter(t => t.talvezNaoLido).map(t => t.nome);
+    confere('"Só no sistema" com o mesmo valor do não lido → marca "pode ser o boleto não lido" (só nele)',
+      r.ok.length === 1 && r.soSis.length === 2 && marcados.length === 1 && marcados[0] === 'PESSOA FICTICIA', marcados.join(', '));
+    const sis = abasExcelBradesco(r).find(a => a.status === 'sis');
+    confere('Excel de Só no sistema traz a marca na coluna Avisos', sis.linhas.some(x => x.includes(MARCA_TALVEZ_NAO_LIDO)), sis.linhas.map(x => x.join(' | ')).join(' / '));
+    const aviso = avisoNaoLidosBradesco(naoLidos);
+    confere('Aviso amarelo lista o boleto fora: PDF, número, beneficiário e valor', aviso && aviso.lista.length === 1 &&
+      /Bradesco_parcial\.pdf · boleto 2 · PF FICTICIA .* · R\$\s?500,00/.test(aviso.lista[0]), aviso && aviso.lista[0]);
+    // continua bloqueando: contagem de "R$" errada, PDF de outra empresa
+    const contagem = await lePdfFicticio(textosDdaBradesco(rubiFilial.cnpj, doisBoletos, { semStatus:[0] }).filter(t => t.texto), 'Bradesco_parcial_2.pdf');
+    confere('Boleto não lido + contagem de "R$" errada → erro (não dá para conferir mesmo assim)',
+      avaliaPdfBradesco(contagem, rubiFilial, []).situacao === 'erro', avaliaPdfBradesco(contagem, rubiFilial, []).erros.join(' · '));
+    confere('Boleto não lido + PDF de outra empresa → erro', avaliaPdfBradesco(l, rubiMatriz, []).situacao === 'erro',
+      avaliaPdfBradesco(l, rubiMatriz, []).erros.join(' · '));
+    confere('O mesmo PDF parcial de novo → repetido (ignorado)', avaliaPdfBradesco(l, rubiFilial, [{ leitura:l, situacao:'parcial' }]).situacao === 'repetido', '');
   });
 
   await teste('Bradesco: boletos de vários PDFs', () => {
@@ -902,6 +1022,12 @@ async function rodaTestes(){
     await wb.xlsx.load(await montaExcel(abas));
     const nf = wb.getWorksheet('Conferidos').getRow(3).getCell(4);
     confere('Excel abre, 5 abas, NF gravada como texto', wb.worksheets.length === 5 && nf.value === '5001' && nf.numFmt === '@', `${nf.value} (${nf.numFmt})`);
+    const data = abas.find(a => a.status === 'data');
+    const iCod = data.colunas.findIndex(c => c.cab === 'Cód. fornecedor'), iTit = data.colunas.findIndex(c => c.cab === 'Título');
+    confere('Datas divergentes do Bradesco: Cód. fornecedor "9002" e Título "5002" (texto)', iCod >= 0 && iTit >= 0 &&
+      data.linhas[0][iCod] === '9002' && data.linhas[0][iTit] === '5002' && data.linhas[0].length === data.colunas.length, data.linhas[0].join(' | '));
+    const datasXlsx = wb.getWorksheet('Datas divergentes').getRow(2).values.filter(Boolean);
+    confere('No Excel gravado, as colunas aparecem no cabeçalho de Datas divergentes', datasXlsx.includes('Cód. fornecedor') && datasXlsx.includes('Título'), datasXlsx.join(' · '));
   });
 
   // ---------- Código de barras: um relatório (relatório fictício) ----------

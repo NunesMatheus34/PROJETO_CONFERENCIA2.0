@@ -13,8 +13,10 @@
 // Estado da tela: o que foi escolhido e o que foi lido (nada sai do navegador).
 const telaDda = {
   leituraDda: null, matrizSistema: null,     // arquivos lidos e aprovados nas travas
+  textoSistema: null,                        // textoDe do relatório (código e título como texto)
   alertaDda: '', alertaSistema: '',          // por que um arquivo foi recusado
-  avisoDda: '',                              // algo para olhar que não impede conferir
+  avisoDda: '', avisoSistema: '',            // algo para olhar que não impede conferir
+  avisoNaoLidos: null,                       // Bradesco: { texto, lista } dos boletos não lidos
   boletos: null, sistema: null, consulta: '',// prontos para conferir (depois do Conferir)
   resultado: null, desenho: null,
   // número da última leitura pedida em cada caixa. Ler o Excel demora; se nesse meio-tempo
@@ -72,15 +74,17 @@ function recomecaDda(){
   preparaCaixaEnvio(elDda('ddaCaixaSistema'), travada, texto);
   recomecaBradesco(travada);
   telaDda.pedido.dda++; telaDda.pedido.sistema++;   // descarta leituras ainda em andamento
-  Object.assign(telaDda, { leituraDda:null, matrizSistema:null, alertaDda:'', alertaSistema:'', avisoDda:'',
-                           boletos:null, sistema:null, consulta:'', resultado:null });
+  Object.assign(telaDda, { leituraDda:null, matrizSistema:null, textoSistema:null, alertaDda:'', alertaSistema:'',
+                           avisoDda:'', avisoSistema:'', avisoNaoLidos:null, boletos:null, sistema:null, consulta:'', resultado:null });
   elDda('ddaResultado').hidden = true;
   if(telaDda.desenho) telaDda.desenho.limpa();
   mostraAlertasDda();
 }
 
-// Mostra os alertas (vermelho, grande) e o aviso (amarelo) do momento e
+// Mostra os alertas (vermelho, grande) e os avisos (amarelo) do momento e
 // libera o Conferir só com os dois lados aprovados (Bradesco: PDFs com Leitura OK).
+// Bradesco com boletos não lidos (e nada mais errado): o Conferir fica travado e aparece
+// o "Conferir mesmo assim", que confere só com os boletos lidos.
 function mostraAlertasDda(){
   const alertas = [telaDda.alertaDda, telaDda.alertaSistema].filter(Boolean);
   const caixa = elDda('ddaAlerta');
@@ -88,10 +92,13 @@ function mostraAlertasDda(){
     caixa.replaceChildren(...alertas.map(t => cria('p', '', '⚠ ' + t)));
     caixa.hidden = false;
   }else limpaMensagem(caixa);
-  if(telaDda.avisoDda) mostraMensagem(elDda('ddaAviso'), 'aviso', telaDda.avisoDda);
-  else limpaMensagem(elDda('ddaAviso'));
-  const bancoPronto = escolhaDda().banco === 'bradesco' ? pdfsBradescoProntos() : !!telaDda.leituraDda;
+  mostraMensagens(elDda('ddaAviso'), 'aviso', [telaDda.avisoSistema, telaDda.avisoNaoLidos, telaDda.avisoDda]);
+  const bradesco = escolhaDda().banco === 'bradesco';
+  const bancoPronto = bradesco ? pdfsBradescoProntos(false) : !!telaDda.leituraDda;
   elDda('ddaConferir').disabled = !(bancoPronto && telaDda.matrizSistema);
+  const mesmoAssim = bradesco && situacaoPdfsBradesco() === 'parcial';
+  elDda('ddaConferirMesmoAssim').hidden = !mesmoAssim;
+  elDda('ddaConferirMesmoAssim').disabled = !(mesmoAssim && pdfsBradescoProntos(true) && telaDda.matrizSistema);
   elDda('ddaBaixar').disabled = !telaDda.resultado;
 }
 
@@ -139,15 +146,19 @@ async function recebeSistemaDda(arquivo, caixa){
   caixa = caixa || elDda('ddaCaixaSistema');
   const { banco, empresa } = escolhaDda();
   const meu = ++telaDda.pedido.sistema;
-  telaDda.matrizSistema = null; telaDda.alertaSistema = ''; telaDda.resultado = null;
+  telaDda.matrizSistema = null; telaDda.textoSistema = null; telaDda.alertaSistema = ''; telaDda.avisoSistema = '';
+  telaDda.resultado = null;
   elDda('ddaResultado').hidden = true;
   mostraAlertasDda();                       // trava o Conferir enquanto lê
   try{
-    const { matriz } = await lerMatrizComTexto(arquivo);
+    const { matriz, textoDe } = await lerMatrizComTexto(arquivo);
     if(!leituraAindaValeDda('sistema', meu, banco, empresa)) return;
     const alerta = checaRelatorioDda(empresa, matriz) || (banco === 'bradesco' ? extraiSistemaBradesco(matriz).erro : '');
     if(alerta){ telaDda.alertaSistema = alerta; recusaArquivoDda(caixa); }
-    else telaDda.matrizSistema = matriz;
+    else{
+      telaDda.matrizSistema = matriz; telaDda.textoSistema = textoDe;
+      telaDda.avisoSistema = avisoRelatorioDda(empresa, matriz);   // Rubi "Empresa(s): 1 / 4": só avisa
+    }
   }catch(err){
     if(!leituraAindaValeDda('sistema', meu, banco, empresa)) return;
     telaDda.alertaSistema = 'Não consegui ler o relatório: ' + (err.message || err);
@@ -157,16 +168,17 @@ async function recebeSistemaDda(arquivo, caixa){
 }
 
 // Botão Conferir: lê os boletos e os títulos e mostra o resultado.
-function confereDda(){
+// mesmoAssim = true no botão "Conferir mesmo assim" do Bradesco (só com os boletos lidos).
+function confereDda(mesmoAssim){
   const { banco } = escolhaDda();
   if(banco === 'bradesco'){
-    if(telaDda.matrizSistema && preparaConferenciaBradesco()) mostraResultadoDda();
+    if(telaDda.matrizSistema && preparaConferenciaBradesco(mesmoAssim === true)) mostraResultadoDda();
     return;
   }
   if(!telaDda.leituraDda || !telaDda.matrizSistema) return;
   const m = telaDda.leituraDda.matriz;
   const boletos = banco === 'itau' ? leitorItau(telaDda.leituraDda) : leitorSantander(m);
-  const sistema = extraiSistema(telaDda.matrizSistema);
+  const sistema = extraiSistema(telaDda.matrizSistema, telaDda.textoSistema);
   if(!boletos.length){
     telaDda.alertaDda = banco === 'itau'
       ? 'Não encontrei boletos no arquivo do Itaú. Confira se os valores estão na coluna "Até Venc.".'
@@ -190,7 +202,9 @@ function mostraResultadoDda(){
   const { banco } = escolhaDda();
   const unidade = banco === 'itau' ? elDda('ddaUnidade').value : 'todas';
   const boletos = boletosDaUnidade(telaDda.boletos, unidade);
-  telaDda.resultado = banco === 'bradesco' ? conferirBradesco(telaDda.boletos, telaDda.sistema) : conferir(boletos, telaDda.sistema);
+  telaDda.resultado = banco === 'bradesco'
+    ? conferirBradesco(telaDda.boletos, telaDda.sistema, telaDda.infoBradesco.naoLidos)
+    : conferir(boletos, telaDda.sistema);
 
   // linha de informação do Itaú (consulta, boletos por unidade, descontos) e do Bradesco (PDFs, boletos)
   const info = elDda('ddaInfo');
@@ -228,9 +242,17 @@ const MSG_VAZIO_DDA = {
   ok:    'Nenhum título conferido. Veja as outras abas.',
 };
 
+// Colunas só da aba "Datas divergentes" (os três bancos): código do fornecedor e número do
+// título no sistema, como texto (do jeito que vieram do relatório).
+const COLUNAS_CODIGO_TITULO_DDA = [
+  { cab:'Cód. fornecedor', classe:'mono', abas:['data'], celula: l => (l.sistema && l.sistema.codigoTexto) || '—' },
+  { cab:'Título',          classe:'mono', abas:['data'], celula: l => (l.sistema && l.sistema.tituloTexto) || '—' },
+];
+
 // Colunas da tabela. Santander: vencimento, fornecedor e valor.
 // Itaú: também Nº Doc./NF, CNPJ, banco emissor e código de barras.
 // Bradesco: as de colunasTelaBradesco (NF do sistema, Nº Doc. do Bradesco, avisos).
+// Na aba "Datas divergentes", os três ganham Cód. fornecedor e Título depois do fornecedor.
 function colunasTelaDda(banco){
   if(banco === 'bradesco') return colunasTelaBradesco();
   const vencimento = { cab:'Vencimento', classe:'mono', celula: l => {
@@ -251,7 +273,7 @@ function colunasTelaDda(banco){
     if(banco === 'itau' && b && b.comDesconto) subs.push(`com desconto · a pagar ${brl(b.valorAPagar)}`);
     return textoComSub(brl(l.valor), subs.join(' · '));
   }};
-  if(banco !== 'itau') return [vencimento, fornecedor, valor];
+  if(banco !== 'itau') return [vencimento, fornecedor, ...COLUNAS_CODIGO_TITULO_DDA, valor];
 
   const docNf = { cab:'Nº Doc./NF', classe:'mono', celula: l => {
     const b = l.banco, s = l.sistema;
@@ -260,7 +282,7 @@ function colunasTelaDda(banco){
   const cnpj = { cab:'CNPJ', classe:'mono sem-quebra', celula: l => l.banco && l.banco.cnpj ? l.banco.cnpj : '—' };
   const bancoEmissor = { cab:'Banco', classe:'mono', celula: l => l.banco && l.banco.banco ? l.banco.banco : '—' };
   const codigo = { cab:'Código de barras', classe:'mono codigo', celula: l => l.banco ? (codigoParaMostrar(l.banco) || '—') : '—' };
-  return [vencimento, fornecedor, docNf, cnpj, bancoEmissor, codigo, valor];
+  return [vencimento, fornecedor, ...COLUNAS_CODIGO_TITULO_DDA, docNf, cnpj, bancoEmissor, codigo, valor];
 }
 
 // Botão Baixar Excel: as 5 abas da tela, com o nome do banco e da empresa no arquivo.
@@ -292,7 +314,8 @@ function iniciaTelaDda(){
   ligaCaixaEnvio(elDda('ddaCaixaBanco'), recebeDdaDda);
   ligaCaixaEnvio(elDda('ddaCaixaSistema'), arquivo => recebeSistemaDda(arquivo, elDda('ddaCaixaSistema')));
   iniciaPassosBradesco();
-  elDda('ddaConferir').addEventListener('click', confereDda);
+  elDda('ddaConferir').addEventListener('click', () => confereDda(false));
+  elDda('ddaConferirMesmoAssim').addEventListener('click', () => confereDda(true));
   elDda('ddaBaixar').addEventListener('click', baixaExcelDda);
   elDda('ddaNova').addEventListener('click', recomecaDda);
   legendaAjudaDda();

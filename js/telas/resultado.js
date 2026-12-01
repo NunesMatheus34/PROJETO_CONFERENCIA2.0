@@ -29,7 +29,8 @@ function qtdTitulos(n){ return n === 1 ? '1 título' : `${n} títulos`; }
 //   area:    elemento onde ficam cartões, abas, busca e tabela,
 //   status:  [{ id, nome, cor, ajuda, semTotal }] na ordem das abas
 //            (semTotal: o cartão e o rodapé mostram só a quantidade, sem somar valor),
-//   colunas: [{ cab, classe, celula(linha) -> texto | elemento }],
+//   colunas: [{ cab, classe, celula(linha) -> texto | elemento, abas }]
+//            (abas: lista de status em que a coluna aparece; sem abas = em todas),
 //   soma(linhas) -> número, busca(linha, texto) -> bool, vazio: { status: texto },
 //   classeLinha(linha) -> classe da <tr> (opcional, ex.: destaque vermelho),
 //   qtd(n, status) -> rótulo da quantidade no rodapé (opcional; padrão "N títulos")
@@ -88,13 +89,14 @@ function ligaResultado(opcoes){
   function desenhaTabela(){
     const st = status.find(s => s.id === abaAtiva);
     const visiveis = linhasPorStatus[abaAtiva].filter(l => busca(l, textoBusca));
+    const colunas = opcoes.colunas.filter(c => !c.abas || c.abas.includes(abaAtiva));
     const tr = cria('tr');
-    opcoes.colunas.forEach(c => tr.append(cria('th', c.classe || '', c.cab)));
+    colunas.forEach(c => tr.append(cria('th', c.classe || '', c.cab)));
     thead.replaceChildren(tr);
 
     tbody.replaceChildren(...(visiveis.length ? visiveis.map(l => {
       const linha = cria('tr', opcoes.classeLinha ? opcoes.classeLinha(l) : '');
-      opcoes.colunas.forEach(c => {
+      colunas.forEach(c => {
         const td = cria('td', c.classe || '');
         const conteudo = c.celula(l);
         if(conteudo instanceof Node) td.append(conteudo); else td.textContent = conteudo;
@@ -103,7 +105,7 @@ function ligaResultado(opcoes){
       return linha;
     }) : [(() => {
       const vazia = cria('tr'), td = cria('td', 'vazio');
-      td.colSpan = opcoes.colunas.length;
+      td.colSpan = colunas.length;
       td.textContent = textoBusca.trim() ? `Nada encontrado para “${textoBusca.trim()}” em ${st.nome}.` : opcoes.vazio[abaAtiva];
       vazia.append(td);
       return vazia;
@@ -113,11 +115,11 @@ function ligaResultado(opcoes){
     const rotulo = (opcoes.qtd || qtdTitulos)(visiveis.length, st);
     if(st.semTotal){
       const rot = cria('td', '', rotulo);
-      rot.colSpan = opcoes.colunas.length;
+      rot.colSpan = colunas.length;
       rodape.append(rot);
     }else{
       const rot = cria('td', '', `Total · ${rotulo}`);
-      rot.colSpan = opcoes.colunas.length - 1;
+      rot.colSpan = colunas.length - 1;
       rodape.append(rot, cria('td', 'num', brl(soma(visiveis))));
     }
     tfoot.replaceChildren(rodape);

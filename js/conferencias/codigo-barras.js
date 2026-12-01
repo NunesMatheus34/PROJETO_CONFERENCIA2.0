@@ -10,7 +10,7 @@
    ou string, por codigoBarrasDaCelula). Célula que o Excel gravou como
    número fica de fora e é listada como ilegível (o antigo pulava calado).
    Nada aqui completa ou corrige código, valor ou vencimento.
-   Relatório consolidado da Rubi ("Empresa(s): 1 / 4 /") não é conferido.
+   Relatório da Rubi com "Empresa(s): 1 / 4 /" é conferido normalmente, com um aviso.
    Precisa de js/leitura/formatos.js, js/leitura/planilha.js e js/empresas.js.
    ===================================================================== */
 
@@ -123,20 +123,19 @@ function achaDuplicados(titulos){
 }
 
 // Roda a conferência num relatório já lido (lerMatrizComTexto).
-// Devolve { erro } ou { titulos, divergencias, duplicados, ilegiveis }.
+// Devolve { erro } ou { titulos, divergencias, duplicados, ilegiveis, aviso }.
 // Cada título ganha idx (a posição dele), para a tela saber quem é quem.
 // Aqui não se escolhe empresa: a da 1ª linha (identificaEmpresa) é a "escolhida" e, se for
-// da Rubi com outra empresa no "Empresa(s): 1 / 4 /", não confere (relatório consolidado).
+// da Rubi com outra empresa no "Empresa(s): 1 / 4 /", confere e devolve o aviso amarelo.
 function conferirCodigoBarras(leitura){
-  const consolidado = alertaRelatorioConsolidado(identificaEmpresa(leitura.matriz), leitura.matriz);
-  if(consolidado) return { erro: consolidado };
+  const aviso = avisoRelatorioConsolidado(identificaEmpresa(leitura.matriz), leitura.matriz, 'no resultado');
   const headerIdx = acharCabecalho(leitura.matriz);
   if(headerIdx<0) return { erro: 'Não encontrei a linha de cabeçalho (preciso de uma linha com "Código de Barras" e "Saldo" juntos).' };
   const cols = mapeiaColunas(leitura.matriz[headerIdx]);
   const { titulos, ilegiveis } = extraiTitulos(leitura, cols, headerIdx);
   if(!titulos.length && !ilegiveis.length) return { erro: 'Não encontrei títulos com código de barras válido (40+ dígitos) e saldo numérico.' };
   titulos.forEach((t, i) => { t.idx = i; });
-  return { titulos, divergencias: achaDivergencias(titulos), duplicados: achaDuplicados(titulos), ilegiveis };
+  return { titulos, divergencias: achaDivergencias(titulos), duplicados: achaDuplicados(titulos), ilegiveis, aviso };
 }
 
 // Linhas de cada status para a tela: { ok, valor, dup }.

@@ -33,12 +33,10 @@ const STATUS_DDA = [
    TRAVAS ANTES DE CONFERIR
    --------------------------------------------------------------------- */
 
-// Confere se o relatório do sistema é da empresa escolhida (pela 1ª linha) e, na Rubi,
-// se não é um relatório consolidado ("Empresa(s): 1 / 4 /").
+// Confere se o relatório do sistema é da empresa escolhida (pela 1ª linha).
 // Devolve '' quando está certo, ou o texto do alerta (e a conferência não roda).
+// Relatório da Rubi com "Empresa(s): 1 / 4" NÃO bloqueia: vira aviso (avisoRelatorioDda).
 function checaRelatorioDda(empresa, matrizSistema){
-  const consolidado = alertaRelatorioConsolidado(empresa, matrizSistema);
-  if(consolidado) return consolidado;
   const achada = identificaEmpresa(matrizSistema);
   if(!achada) return 'Não reconheci a empresa deste relatório pela 1ª linha. Confira se é o relatório de títulos a pagar do sistema.';
   if(achada.id !== empresa.id)
@@ -64,14 +62,46 @@ function checaDda(banco, empresa, matrizDda){
   return { bloqueio:'', aviso:'' };
 }
 
+// Aviso amarelo (não impede conferir) do relatório da Rubi com "Empresa(s): 1 / 4":
+// os títulos da outra empresa cairiam em "Só no sistema". '' quando não há.
+function avisoRelatorioDda(empresa, matrizSistema){
+  return avisoRelatorioConsolidado(empresa, matrizSistema, "em 'Só no sistema'");
+}
+
 /* ---------------------------------------------------------------------
    RELATÓRIO DO SISTEMA
    --------------------------------------------------------------------- */
 
+// Texto de uma célula do relatório, sem espaço nas pontas e SEM virar número (não perde zero
+// à esquerda): pelo textoDe de lerMatrizComTexto quando existe; senão o valor como veio.
+function textoCelulaSistema(m, textoDe, i, j){
+  if(j < 0) return '';
+  if(textoDe) return String(textoDe(i, j).texto).trim();
+  const v = (m[i] || [])[j];
+  return v === null || v === undefined ? '' : String(v).trim();
+}
+
+// Colunas do código do fornecedor e do número do título no relatório, pelo NOME no cabeçalho
+// (nas 6 primeiras linhas): "Código" (Rubi) ou "Cliente" (CRV); "Título" (Rubi) ou "Duplicata"
+// (CRV). Coluna não achada = -1 (a tela mostra vazio). Só informação: não entram na conferência.
+function colunasCodigoTituloSistema(m){
+  for(let i = 0; i < Math.min(6, m.length); i++){
+    const nomes = (m[i] || []).map(c => normalizaNomeBradesco(c));
+    const codigo = nomes.findIndex(n => n === 'CODIGO' || n === 'CLIENTE');
+    const titulo = nomes.findIndex(n => n === 'TITULO' || n === 'DUPLICATA');
+    if(codigo >= 0 || titulo >= 0) return { codigo, titulo };
+  }
+  return { codigo: -1, titulo: -1 };
+}
+
 // Títulos do sistema: dados a partir da linha 7 (índice 6). Vencimento = A(0), Nome = C(2),
 // Título (NF/duplicata) = D(3), Saldo = P(15). Linha sem nome ou sem saldo é ignorada.
 // O título (doc) só aparece na tela e na busca; não é usado na conferência.
-function extraiSistema(m){
+// codigoTexto e tituloTexto (texto, pelo nome da coluna) vão para a aba "Datas divergentes"
+// (os mesmos nomes de campo do Bradesco).
+// textoDe (opcional) = o de lerMatrizComTexto, para ler código e título como texto.
+function extraiSistema(m, textoDe){
+  const cols = colunasCodigoTituloSistema(m);
   const out = [];
   for(let i=6; i<m.length; i++){
     const linha = m[i] || [];
@@ -81,7 +111,8 @@ function extraiSistema(m){
     const saldo = paraNumero(linha[15]);
     if(saldo===null) continue;
     const doc = linha[3];
-    out.push({ venc: formatData(venc), nome: String(nome).trim(), valor: saldo, doc: doc!=null ? String(doc).trim() : '' });
+    out.push({ venc: formatData(venc), nome: String(nome).trim(), valor: saldo, doc: doc!=null ? String(doc).trim() : '',
+               codigoTexto: textoCelulaSistema(m, textoDe, i, cols.codigo), tituloTexto: textoCelulaSistema(m, textoDe, i, cols.titulo) });
   }
   return out;
 }
@@ -292,8 +323,14 @@ const COLS_PADRAO = [
   { cab:'Pedidos',           w:16 },
   { cab:'Valor',             w:16, fmt:FMT_REAL },
 ];
+// Aba "Datas divergentes": código do fornecedor e título do sistema, como texto.
+const COLS_CODIGO_TITULO = [
+  { cab:'Cód. fornecedor', w:16, fmt:'@' },
+  { cab:'Título',          w:16, fmt:'@' },
+];
 const COLS_DATAS = [
   { cab:'Nome/Beneficiário',         w:46 },
+  ...COLS_CODIGO_TITULO,
   { cab:'Valor',                     w:16, fmt:FMT_REAL },
   { cab:'Data no DDA (boleto)',      w:20 },
   { cab:'Data no sistema (lançada)', w:24 },
@@ -340,6 +377,7 @@ const COLS_ITAU_DIV = [
 ];
 const COLS_ITAU_DATAS = [
   { cab:'Nome/Beneficiário',         w:46 },
+  ...COLS_CODIGO_TITULO,
   { cab:'Valor (até venc.)',         w:18, fmt:FMT_REAL },
   { cab:'Data no DDA (boleto)',      w:20 },
   { cab:'Data no sistema (lançada)', w:24 },
@@ -368,6 +406,7 @@ function codigoParaMostrar(b){
 function abasExcelDda(r, banco, unidade){
   const sufixo = banco === 'itau' && unidade && unidade !== 'todas' ? ` — ${NOMES_UNIDADE[unidade]}` : '';
   const padrao = (venc, nome, valor) => [ venc || '', nome || '', '', '', valor ];
+  const codigoTitulo = s => [ s.codigoTexto || '', s.tituloTexto || '' ];
   let linhas, colunas;
 
   if(banco === 'itau'){
@@ -376,7 +415,7 @@ function abasExcelDda(r, banco, unidade){
     colunas = { ok:COLS_ITAU_PADRAO, data:COLS_ITAU_DATAS, nome:COLS_ITAU_DIV, banco:COLS_ITAU_PADRAO, sis:COLS_PADRAO };
     linhas = {
       nome:  r.div.map(d => [ d.sistema.venc || '', d.banco.nome || '', d.sistema.nome || '', ...meio(d.banco), '', '', d.sistema.valor, ...fim(d.banco) ]),
-      data:  r.datasDiff.map(d => [ d.sistema.nome, d.sistema.valor, d.banco.venc, d.sistema.venc, ...meio(d.banco), ...fim(d.banco) ]),
+      data:  r.datasDiff.map(d => [ d.sistema.nome, ...codigoTitulo(d.sistema), d.sistema.valor, d.banco.venc, d.sistema.venc, ...meio(d.banco), ...fim(d.banco) ]),
       banco: r.soBanco.map(d => [ d.venc || '', d.nome || '', ...meio(d), '', '', d.valor, ...fim(d) ]),
       sis:   r.soSis.map(d => padrao(d.venc, d.nome, d.valor)),
       ok:    r.ok.map(d => [ d.sistema.venc || '', d.sistema.nome || '', ...meio(d.banco), '', '', d.sistema.valor, ...fim(d.banco) ]),
@@ -385,7 +424,7 @@ function abasExcelDda(r, banco, unidade){
     colunas = { ok:COLS_PADRAO, data:COLS_DATAS, nome:COLS_DIV, banco:COLS_PADRAO, sis:COLS_PADRAO };
     linhas = {
       nome:  r.div.map(d => [ d.sistema.venc || '', d.banco.nome || '', d.sistema.nome || '', '', '', d.sistema.valor ]),
-      data:  r.datasDiff.map(d => [ d.sistema.nome, d.sistema.valor, d.banco.venc, d.sistema.venc ]),
+      data:  r.datasDiff.map(d => [ d.sistema.nome, ...codigoTitulo(d.sistema), d.sistema.valor, d.banco.venc, d.sistema.venc ]),
       banco: r.soBanco.map(d => padrao(d.venc, d.nome, d.valor)),
       sis:   r.soSis.map(d => padrao(d.venc, d.nome, d.valor)),
       ok:    r.ok.map(d => padrao(d.sistema.venc, d.sistema.nome, d.sistema.valor)),
@@ -418,7 +457,11 @@ function assinaturaPdfBradesco(leitura){
 
 // Decide a situação de um PDF recém-lido (leitura = o que leitorBradesco devolve):
 //   'repetido' = mesmo conteúdo de um PDF já enviado (ignorado, só avisa);
-//   'erro'     = não pode entrar (erro de leitura, cabeçalho de outra empresa ou conta);
+//   'erro'     = não pode entrar (erro de leitura, cabeçalho de outra empresa ou conta,
+//                contagem de "R$" diferente dos boletos lidos);
+//   'parcial'  = o ÚNICO problema são boletos que não deu para ler (campo faltando) e a
+//                contagem de "R$" fecha: só entra se a pessoa clicar em "Conferir mesmo
+//                assim", e aí só com os boletos lidos (os não lidos ficam fora e são listados);
 //   'ok'       = Leitura OK.
 // anteriores = os PDFs já enviados nesta conferência ({ leitura, situacao }).
 // A empresa vem SÓ do cabeçalho do topo da página 1 (nome | CNPJ). A coluna "Pagador" de
@@ -439,26 +482,47 @@ function avaliaPdfBradesco(leitura, empresa, anteriores){
       erros.push(`o PDF é da conta ${dona ? 'da ' + dona.nome : leitura.empresa.nome + ' · ' + leitura.empresa.cnpj}, mas a empresa escolhida é ${empresa.nome}`);
     }
   }
-  return { situacao: erros.length ? 'erro' : 'ok', erros, repetidoDe: '' };
+  const naoLidos = leitura.naoLidos || [];
+  const soNaoLidos = erros.length > 0 && naoLidos.length === erros.length && leitura.qtdRS === leitura.boletos.length;
+  return { situacao: !erros.length ? 'ok' : soNaoLidos ? 'parcial' : 'erro', erros, repetidoDe: '' };
 }
 
 // Junta os boletos dos PDFs aprovados, na ordem de envio. Um boleto que aparece em MAIS
 // DE UM PDF (mesmo CNPJ, Nº Doc., valor e vencimento) entra uma vez só, como no antigo.
 // Boleto sem Nº Doc. nunca é descartado (não dá para ter certeza de que é o mesmo).
-// Devolve { boletos, repetidos } (repetidos = quantos foram descartados).
+// Boleto não lido (leitura.naoLidos, PDF 'parcial') fica FORA: nada dele é completado.
+// Devolve { boletos, repetidos, naoLidos } (repetidos = quantos foram descartados;
+// naoLidos = os boletos deixados de fora, com o PDF de cada um).
 function boletosDosPdfsBradesco(leituras){
   const vistos = new Map();   // chave -> índice do PDF onde apareceu primeiro
-  const boletos = [];
+  const boletos = [], naoLidos = [];
   let repetidos = 0;
   leituras.forEach((leitura, i) => {
+    const fora = new Set((leitura.naoLidos || []).map(x => x.n));
+    naoLidos.push(...(leitura.naoLidos || []));
     leitura.boletos.forEach(b => {
+      if(fora.has(b.n)) return;
       const chave = JSON.stringify([b.cnpj, b.doc, Math.round(b.valor * 100), b.venc]);
       if(b.doc !== null && vistos.has(chave) && vistos.get(chave) !== i){ repetidos++; return; }
       if(b.doc !== null && !vistos.has(chave)) vistos.set(chave, i);
       boletos.push(b);
     });
   });
-  return { boletos, repetidos };
+  return { boletos, repetidos, naoLidos };
+}
+
+// Aviso amarelo dos boletos que ficaram fora da conferência por não terem sido lidos:
+// { texto, lista } com uma linha por boleto (PDF, número no PDF, beneficiário e valor como vieram).
+// null quando não há nenhum.
+function avisoNaoLidosBradesco(naoLidos){
+  if(!naoLidos.length) return null;
+  const n = naoLidos.length;
+  return {
+    texto: `${n === 1 ? '1 boleto não foi lido e ficou' : n + ' boletos não foram lidos e ficaram'} FORA da conferência. ` +
+      'Confira à mão antes de pagar. Em "Só no sistema", os títulos com o mesmo valor estão marcados "pode ser o boleto não lido".',
+    lista: naoLidos.map(b => `${b.arquivo} · boleto ${b.n} · ${b.beneficiario || 'beneficiário não lido'} · ` +
+      `${typeof b.valor === 'number' ? brl(b.valor) : 'valor não lido'} (faltou ${b.falta.join(', ')})`),
+  };
 }
 
 /* ---------- Passo 2: relatório do sistema (layout Rubi, "Duplicatas em Aberto") ---------- */
@@ -473,8 +537,10 @@ function normalizaNomeBradesco(s){
 // Títulos do relatório do sistema, pelos NOMES das colunas (como o ler_sistema do antigo):
 // a linha do cabeçalho é a que tem "Vencimento" na coluna A (nas 14 primeiras); depois,
 // vale toda linha com data na coluna A e Código numérico.
-// Devolve { titulos, erro }. Cada título: { venc, codigo, nome, doc (= NF/Título), desd, prefixo, valor }.
-function extraiSistemaBradesco(m){
+// Devolve { titulos, erro }. Cada título: { venc, codigo, codigoTexto, tituloTexto, nome, doc (= NF/Título), desd, prefixo, valor }.
+// codigoTexto e tituloTexto = Código e Título como texto (textoDe de lerMatrizComTexto, opcional), para a aba
+// "Datas divergentes"; codigo (número) continua sendo o que a regra usa.
+function extraiSistemaBradesco(m, textoDe){
   const cab = m.slice(0, 14).findIndex(l => l && normalizaNomeBradesco(l[0]) === 'VENCIMENTO');
   if(cab < 0) return { titulos: [], erro: 'Não achei a linha de cabeçalho com "Vencimento" na coluna A. Confira se é o relatório "Duplicatas em Aberto" do sistema.' };
   const col = {};
@@ -488,7 +554,9 @@ function extraiSistemaBradesco(m){
     if(typeof l[col.CODIGO] !== 'number' || !(l[0] instanceof Date)) continue;
     const saldo = l[col.SALDO];
     if(typeof saldo !== 'number') return { titulos: [], erro: `A linha ${i + 1} do relatório tem título sem saldo (coluna Saldo).` };
-    titulos.push({ venc: formatData(l[0]), codigo: l[col.CODIGO], nome: normalizaNomeBradesco(l[col.NOME]),
+    titulos.push({ venc: formatData(l[0]), codigo: l[col.CODIGO], codigoTexto: textoCelulaSistema(m, textoDe, i, col.CODIGO),
+                   tituloTexto: textoCelulaSistema(m, textoDe, i, col.TITULO),
+                   nome: normalizaNomeBradesco(l[col.NOME]),
                    doc: texto(l[col.TITULO]), desd: texto(l[col.DESDOBRAMENTO]), prefixo: texto(l[col.PREFIXO]),
                    valor: Math.round(saldo * 100) / 100 });
   }
@@ -582,7 +650,10 @@ function chaveDataBradesco(d){
 // a tela avisa quantos são); soSis = títulos sem boleto. Só no banco e Só no sistema saem
 // ordenados por vencimento e valor, como no Excel do antigo.
 // Mesmo formato do conferir() (pares { banco, sistema }); banco.nome = beneficiário.
-function conferirBradesco(boletos, titulos){
+// naoLidos (opcional) = boletos que ficaram fora por não terem sido lidos: um título de
+// "Só no sistema" com o MESMO valor (ao centavo) de um deles ganha talvezNaoLido = true
+// (a tela marca "pode ser o boleto não lido"). Isso não muda nenhuma aba.
+function conferirBradesco(boletos, titulos, naoLidos){
   const bols = boletos.map((b, id) => ({ ...b, nome: b.beneficiario, id }));
   const tits = titulos.map(t => ({ ...t, par: null }));
   const livres = new Set(bols.map(b => b.id));
@@ -605,8 +676,16 @@ function conferirBradesco(boletos, titulos){
     ok, datasDiff, div,
     soBanco: sobra.filter(b => datasDoRelatorio.has(b.venc)).sort(porDataValor),
     foraDoPeriodo: sobra.filter(b => !datasDoRelatorio.has(b.venc)),
-    soSis: tits.filter(t => t.par === null).sort(porDataValor),
+    soSis: marcaTalvezNaoLido(tits.filter(t => t.par === null).sort(porDataValor), naoLidos),
   };
+}
+
+// Marca (talvezNaoLido = true) os títulos com o mesmo valor, ao centavo, de algum boleto não lido.
+// Boleto não lido sem valor não marca nada. Devolve a mesma lista.
+function marcaTalvezNaoLido(titulos, naoLidos){
+  const valores = new Set((naoLidos || []).filter(b => typeof b.valor === 'number').map(b => Math.round(b.valor * 100)));
+  titulos.forEach(t => { t.talvezNaoLido = valores.has(Math.round(t.valor * 100)); });
+  return titulos;
 }
 
 // Palavras que indicam que o boleto foi cedido (factoring, fundo, securitizadora...).
@@ -642,20 +721,27 @@ const COLS_BRADESCO_PAR = [
 const COLS_BRADESCO_BANCO = [
   { cab:'Vencimento',         w:12 },
   { cab:'Nome/Beneficiário',  w:40 },
-  { cab:'CNPJ',               w:20, fmt:'@' },
+  { cab:'CPF/CNPJ',           w:20, fmt:'@' },
   { cab:'Nº Doc. (Bradesco)', w:18, fmt:'@' },
   { cab:'Para NF',            w:12, fmt:'@' },
   { cab:'Valor',              w:14, fmt:FMT_REAL },
   { cab:'STATUS',             w:22 },
   { cab:'Avisos',             w:34 },
 ];
+// Aba "Datas divergentes" do Bradesco: as do par, com o código do fornecedor e o título do
+// sistema (texto) logo depois do nome no sistema.
+const COLS_BRADESCO_DATAS = [ ...COLS_BRADESCO_PAR.slice(0, 2), ...COLS_CODIGO_TITULO, ...COLS_BRADESCO_PAR.slice(2) ];
 const COLS_BRADESCO_SIS = [
   { cab:'Vencimento',      w:12 },
   { cab:'Cód. Fornecedor', w:14 },
   { cab:'Fornecedor',      w:40 },
   { cab:'NF',              w:12, fmt:'@' },
   { cab:'Valor',           w:14, fmt:FMT_REAL },
+  { cab:'Avisos',          w:30 },
 ];
+
+// Texto da marca de um título de "Só no sistema" com o valor de um boleto não lido.
+const MARCA_TALVEZ_NAO_LIDO = 'pode ser o boleto não lido';
 
 // As 5 abas do Excel do Bradesco (mesma ordem, nomes e cores da tela).
 // Nos pares o valor é o do sistema (igual ao do boleto: aqui o valor bate ao centavo).
@@ -664,14 +750,15 @@ function abasExcelBradesco(r){
   const avisos = (b, s) => avisosBoletoBradesco(b, s).map(a => a.texto).join(' · ');
   const par = d => [ d.sistema.valor, d.sistema.nome, d.banco.beneficiario, d.sistema.doc || '', d.banco.doc || '',
                      d.banco.venc, d.sistema.venc, avisos(d.banco, d.sistema) ];
+  const parComCodigo = d => { const p = par(d); return [ ...p.slice(0, 2), d.sistema.codigoTexto || '', d.sistema.tituloTexto || '', ...p.slice(2) ]; };
   const linhas = {
     ok:    r.ok.map(par),
-    data:  r.datasDiff.map(par),
+    data:  r.datasDiff.map(parComCodigo),
     nome:  r.div.map(par),
     banco: r.soBanco.map(b => [ b.venc, b.beneficiario, b.cnpj, b.doc || '', '', b.valor, '', avisos(b, null) ]),
-    sis:   r.soSis.map(t => [ t.venc, t.codigo, t.nome, t.doc || '', t.valor ]),
+    sis:   r.soSis.map(t => [ t.venc, t.codigo, t.nome, t.doc || '', t.valor, t.talvezNaoLido ? MARCA_TALVEZ_NAO_LIDO : '' ]),
   };
-  const colunas = { ok:COLS_BRADESCO_PAR, data:COLS_BRADESCO_PAR, nome:COLS_BRADESCO_PAR, banco:COLS_BRADESCO_BANCO, sis:COLS_BRADESCO_SIS };
+  const colunas = { ok:COLS_BRADESCO_PAR, data:COLS_BRADESCO_DATAS, nome:COLS_BRADESCO_PAR, banco:COLS_BRADESCO_BANCO, sis:COLS_BRADESCO_SIS };
   return STATUS_DDA.map(st => ({ status: st.id, cor: st.cor, nome: st.nome, titulo: TITULOS_EXCEL_DDA[st.id] + ' — Bradesco',
                                  colunas: colunas[st.id], linhas: linhas[st.id] }));
 }
