@@ -41,7 +41,7 @@ function liberaSite(cadastro){
   if(primeiraVez){
     // os seletores foram montados antes do login (sem empresa nenhuma): monta de novo
     preencheEmpresasBol(); preencheEmpresasRr(); preencheEmpresasRet(); trocaBancoDda();
-    if(telaPermitida('dda-ret')) carregaControleNsaRet();   // NSAs usados no Firestore (só depois do login)
+    if(telaPermitida('dda-ret')){ carregaControleNsaRet(); carregaMemoriaRet(); }   // NSAs e memória de fornecedores no Firestore (só depois do login)
     aplicaPermissoesMenu();
   }
   mostraContaTopo(cadastro);   // bolinha com as iniciais e o menu da conta (js/telas/conta-topo.js)

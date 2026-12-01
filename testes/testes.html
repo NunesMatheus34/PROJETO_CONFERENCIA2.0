@@ -1706,29 +1706,56 @@ async function rodaTestes(){
     confere('Resumo da memória: quantos fornecedores e a data da última gravação',
       resumoMemoriaFornecedores({ ...m2, atualizadaEm: quando }) === '1 fornecedor(es) · última gravação em 19/11/2026 às 09:05',
       resumoMemoriaFornecedores({ ...m2, atualizadaEm: quando }));
-    confere('Resumo da memória vazia → "0 fornecedor(es) · nunca gravada neste computador"',
-      resumoMemoriaFornecedores(memoriaVazia()) === '0 fornecedor(es) · nunca gravada neste computador', resumoMemoriaFornecedores(memoriaVazia()));
+    confere('Resumo da memória vazia → "0 fornecedor(es) · nunca gravada"',
+      resumoMemoriaFornecedores(memoriaVazia()) === '0 fornecedor(es) · nunca gravada', resumoMemoriaFornecedores(memoriaVazia()));
 
-    const guardada = localStorage.getItem(CHAVE_MEMORIA_FORNECEDORES);
+
+    // Firestore: o que é lido, o que é gravado (funções puras; a gravação de verdade é testada no site)
+    const d1 = new Date(2026, 10, 19, 9, 5), d2 = new Date(2026, 10, 20, 14, 30);
+    const lidaFs = memoriaDeRegistros([
+      { id:'11222333000181', dados:{ nome:'ALFA FICTICIA LTDA', bancos:'341,001', confirmadoPor:'adm@conferencia.local', confirmadoEm:d1 } },
+      { id:'12345678909', dados:{ nome:'BETA FICTICIA ME', bancos:'237', confirmadoEm:d2 } },
+      { id:'11222333000182', dados:{ nome:'DV ERRADO', bancos:'341' } },
+      { id:'52998224725', dados:{ nome:'SEM BANCO', bancos:'' } },
+      { id:'39053344705', dados:{ nome:'BANCO ESTRANHO', bancos:'34' } },
+    ]);
+    confere('Lida do Firestore → só CPF/CNPJ válido com banco válido; bancos "341,001" viram lista; data = a confirmação mais recente',
+      Object.keys(lidaFs.fornecedores).sort().join() === '11222333000181,12345678909' &&
+      lidaFs.fornecedores['11222333000181'].bancos.join() === '341,001' && lidaFs.atualizadaEm === d2.toISOString() &&
+      Object.keys(lidaFs.fornecedores['11222333000181']).sort().join() === 'bancos,nome', JSON.stringify(lidaFs));
+    const depois = confirmaFornecedores(lidaFs, [{ documento:'11222333000181', nome:'X', banco:'237' }, { documento:'11222333000181', nome:'X', banco:'341' },
+      { documento:'52998224725', nome:'GAMA FICTICIA', banco:'104' }]);
+    const mud = mudancasMemoria(lidaFs, depois);
+    confere('O que gravar → só fornecedor novo e banco novo (banco já conhecido não grava de novo)',
+      JSON.stringify(mud) === JSON.stringify([{ documento:'11222333000181', nome:'ALFA FICTICIA LTDA', bancos:['237'] }, { documento:'52998224725', nome:'GAMA FICTICIA', bancos:['104'] }]),
+      JSON.stringify(mud));
+    confere('Nada mudou → nada a gravar', mudancasMemoria(lidaFs, lidaFs).length === 0);
+    const quem = { login:'adm@conferencia.local', nome:'Adm Ficticio' };
+    const rNovo = registroFornecedor(null, { documento:'52998224725', nome:' GAMA FICTICIA ', bancos:['104'] }, quem);
+    confere('Registro de fornecedor novo → só nome, bancos, quem confirmou (sem valor, código ou Nº Doc.)',
+      JSON.stringify(rNovo) === JSON.stringify({ nome:'GAMA FICTICIA', bancos:'104', confirmadoPor:'adm@conferencia.local', confirmadoPorNome:'Adm Ficticio' }),
+      JSON.stringify(rNovo));
+    const rJa = registroFornecedor({ nome:'ALFA FICTICIA LTDA', bancos:'341,001' }, { documento:'11222333000181', nome:'OUTRO', bancos:['237', '341'] }, quem);
+    confere('Já existe no Firestore → o nome de lá fica e o banco novo entra no FIM (as regras só aceitam acrescentar)',
+      rJa.nome === 'ALFA FICTICIA LTDA' && rJa.bancos === '341,001,237', JSON.stringify(rJa));
+    confere('Já existe com todos os bancos (outro computador gravou antes) → nada a gravar',
+      registroFornecedor({ nome:'A', bancos:'341,237' }, { documento:'x', nome:'A', bancos:['237'] }, quem) === null);
+
+    // Memória antiga do localStorage: o botão do adm só aparece se há memória e ela ainda não foi levada
+    const guardada = localStorage.getItem(CHAVE_MEMORIA_FORNECEDORES), levada = localStorage.getItem(CHAVE_MEMORIA_LEVADA);
     try{
-      const copiaM2 = JSON.stringify(m2);
-      const antes = Date.now();
-      const gravada = await gravarMemoriaFornecedores(m2);
-      const lida = await lerMemoriaFornecedores();
-      confere('Gravar e ler de volta → a mesma memória, carimbada com a data e hora da gravação',
-        gravada && JSON.stringify(lida) === JSON.stringify(gravada) && JSON.stringify(lida.fornecedores) === JSON.stringify(m2.fornecedores) &&
-        new Date(lida.atualizadaEm).getTime() >= antes - 1000 && new Date(lida.atualizadaEm).getTime() <= Date.now() + 1000, JSON.stringify(lida));
-      confere('Gravar não mexe na memória recebida (o carimbo vai só na cópia gravada)', JSON.stringify(m2) === copiaM2 && m2.atualizadaEm === undefined);
-      confere('Confirmar mais um fornecedor mantém a data da última gravação até gravar de novo',
-        confirmaFornecedores(gravada, [{ documento:'123.456.789-09', nome:'BETA FICTICIA ME', banco:'237' }]).atualizadaEm === gravada.atualizadaEm);
+      localStorage.removeItem(CHAVE_MEMORIA_LEVADA);
+      localStorage.setItem(CHAVE_MEMORIA_FORNECEDORES, JSON.stringify(m2));
+      const comLocal = temMemoriaLocalParaLevar();
+      localStorage.setItem(CHAVE_MEMORIA_LEVADA, new Date().toISOString());
+      const jaLevada = temMemoriaLocalParaLevar();
+      localStorage.removeItem(CHAVE_MEMORIA_LEVADA);
       localStorage.setItem(CHAVE_MEMORIA_FORNECEDORES, '{estragado');
-      const estragada = await lerMemoriaFornecedores();
-      localStorage.setItem(CHAVE_MEMORIA_FORNECEDORES, JSON.stringify({ versao:2, fornecedores:{} }));
-      const outraVersao = await lerMemoriaFornecedores();
-      confere('Memória estragada ou de outra versão → começa vazia (todo fornecedor vira "novo")',
-        JSON.stringify(estragada) === JSON.stringify(vazia) && JSON.stringify(outraVersao) === JSON.stringify(vazia));
+      const estragada = temMemoriaLocalParaLevar();
+      confere('Memória local com fornecedores → botão "Levar"; já levada ou estragada → sem botão', comLocal && !jaLevada && !estragada);
     } finally {
       if(guardada === null) localStorage.removeItem(CHAVE_MEMORIA_FORNECEDORES); else localStorage.setItem(CHAVE_MEMORIA_FORNECEDORES, guardada);
+      if(levada === null) localStorage.removeItem(CHAVE_MEMORIA_LEVADA); else localStorage.setItem(CHAVE_MEMORIA_LEVADA, levada);
     }
   });
 

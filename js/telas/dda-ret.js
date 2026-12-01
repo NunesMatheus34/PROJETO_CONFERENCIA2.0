@@ -165,8 +165,39 @@ function mostraAlertasRet(){
 }
 
 // Linha com quantos fornecedores a memória tem e quando ela foi gravada pela última vez.
+// Se a leitura do Firebase falhou, diz isso (todo fornecedor aparece como novo).
+// Também mostra ou esconde o botão do adm que leva a memória deste computador.
 function mostraResumoMemoriaRet(){
-  elRet('retMemoriaStatus').textContent = 'Memória de fornecedores: ' + resumoMemoriaFornecedores(telaRet.memoria || memoriaVazia()) + '.';
+  const m = telaRet.memoria || memoriaVazia();
+  const falhou = m.erro && m.erro !== 'sem login'
+    ? ` Não consegui ler a memória do Firebase (${mensagemErroConta({ code: m.erro })}): todo fornecedor aparece como novo.` : '';
+  elRet('retMemoriaStatus').textContent = 'Memória de fornecedores: ' + resumoMemoriaFornecedores(m) + '.' + falhou;
+  elRet('retMemoriaLevar').hidden = !(podeGravarMemoriaRet() && !m.erro && temMemoriaLocalParaLevar());
+}
+
+// Só o adm grava na memória (as regras do firestore.rules garantem; aqui só some o botão).
+function podeGravarMemoriaRet(){
+  return ehAdmCadastro(cadastroComPermissoes);
+}
+
+// Lê a memória do Firebase e redesenha os alertas. Chamada ao abrir a página e de novo
+// pela sessão depois do login (antes do login a memória fica vazia: todo fornecedor é novo).
+function carregaMemoriaRet(){
+  return lerMemoriaFornecedores().then(m => { telaRet.memoria = m; mostraResumoMemoriaRet(); mostraAlertasRet(); });
+}
+
+// Botão do adm "Levar a memória deste computador para o Firebase": grava só o que falta
+// lá (nunca apaga nada) e mostra quantos fornecedores entraram.
+async function levaMemoriaLocalRet(){
+  const botao = elRet('retMemoriaLevar');
+  botao.disabled = true;
+  const r = await levarMemoriaLocal(telaRet.memoria);
+  botao.disabled = false;
+  if(r.memoria) telaRet.memoria = r.memoria;
+  mostraAlertasRet();
+  mostraResumoMemoriaRet();
+  if(r.ok) mostraMensagem(elRet('retMemoriaAviso'), 'ok', `Memória deste computador levada para o Firebase: ${r.qtd} fornecedor(es) novo(s) ou com banco novo.`);
+  else mostraMensagem(elRet('retMemoriaAviso'), 'alerta', r.motivo);
 }
 
 // Lista amarela "Atenção antes de importar": a contagem de cada tipo e uma linha por alerta,
@@ -182,7 +213,7 @@ function listaAtencaoRet(a){
   tabela.append(criaCom('thead', '', [criaCom('tr', '', cab.map(c => cria('th', c === 'Até Venc.' ? 'num' : '', c)))]));
   tabela.append(criaCom('tbody', '', a.atencao.map(al => {
     const b = al.boleto, acao = cria('td', 'sem-quebra');
-    if(al.confirmar) acao.append(botaoConfirmaRet('Confirmei com o fornecedor', [al.confirmar]));
+    if(al.confirmar && podeGravarMemoriaRet()) acao.append(botaoConfirmaRet('Confirmei com o fornecedor', [al.confirmar]));
     return criaCom('tr', 'linha-aviso', [
       cria('td', 'sem-quebra atencao-tipo', nomeTipo[al.tipo]), cria('td', 'sem-quebra', origemBoletoRet(b)), cria('td', '', b.beneficiario),
       cria('td', 'mono sem-quebra', b.cnpj), cria('td', 'mono', b.banco), cria('td', 'mono sem-quebra', b.venc),
@@ -210,16 +241,18 @@ function listaNovosRet(a){
     cria('td', '', n.nome), cria('td', 'mono sem-quebra', n.documento), cria('td', 'mono', n.bancos.join(', ')),
     cria('td', 'num', String(n.boletos.length)),
     n.alertas.length ? criaCom('td', '', n.alertas.map(al => cria('span', 'atencao-tipo bloco-linha', '⚠ ' + al))) : cria('td', '', '—'),
-    criaCom('td', 'sem-quebra', [botaoConfirmaRet('Confirmei com o fornecedor', confirmacoesDosNovos([n]))]),
+    criaCom('td', 'sem-quebra', podeGravarMemoriaRet() ? [botaoConfirmaRet('Confirmei com o fornecedor', confirmacoesDosNovos([n]))] : []),
   ]))));
   const todos = botaoConfirmaRet(`Confirmei todos os ${semAlerta.length} novos sem alerta`, confirmacoesDosNovos(semAlerta));
   if(!semAlerta.length) todos.disabled = true;
   const caixa = cria('details', 'lista-novos');
   caixa.append(cria('summary', 'lista-novos-titulo', `Fornecedores novos (ainda não estão na memória): ${a.novos.length} CPF/CNPJ · ${qtdBoletos} boleto(s)`),
-    cria('p', 'lista-novos-texto', 'A memória guarda o CPF/CNPJ, o nome e os bancos de cada fornecedor confirmado, só neste computador. ' +
-      'Com ela, um fornecedor conhecido que aparecer por outro banco, ou um nome conhecido com outro CNPJ, vira alerta. Nada entra na memória sem o seu clique.' +
-      (comAlerta ? ` ${comAlerta} fornecedor(es) com alerta (factoring/fundo, duplicado, desconto ou vencimento diferente) não entram no "Confirmei todos": confira e confirme um por um.` : '')),
-    criaCom('div', 'acoes', [todos]),
+    cria('p', 'lista-novos-texto', 'A memória guarda o CPF/CNPJ, o nome e os bancos de cada fornecedor confirmado, no Firebase (vale para todos os computadores). ' +
+      'Com ela, um fornecedor conhecido que aparecer por outro banco, ou um nome conhecido com outro CNPJ, vira alerta. ' +
+      (podeGravarMemoriaRet() ? 'Nada entra na memória sem o seu clique.' +
+        (comAlerta ? ` ${comAlerta} fornecedor(es) com alerta (factoring/fundo, duplicado, desconto ou vencimento diferente) não entram no "Confirmei todos": confira e confirme um por um.` : '')
+        : 'Só o administrador grava fornecedores na memória: confira estes boletos com cuidado e avise o administrador.')),
+    ...(podeGravarMemoriaRet() ? [criaCom('div', 'acoes', [todos])] : []),
     criaCom('div', 'tabela-caixa tabela-solta', [tabela]));
   return caixa;
 }
@@ -263,15 +296,16 @@ function abreConfirmacaoMemoriaRet(botao, confirmacoes){
   confirmar.focus();
 }
 
-// Grava as confirmações na memória (pela gravarMemoriaFornecedores) e redesenha os alertas.
-// Se o navegador não deixar gravar, a confirmação vale só nesta página, e a tela avisa.
+// Grava as confirmações na memória do Firebase (pela gravarMemoriaFornecedores) e redesenha
+// os alertas com a memória lida de volta. Se não gravar, NADA vale como confirmado (nem nesta
+// página): a tela avisa e o fornecedor continua novo.
 async function gravaConfirmacoesRet(confirmacoes){
-  const nova = confirmaFornecedores(telaRet.memoria || memoriaVazia(), confirmacoes);
-  const gravada = await gravarMemoriaFornecedores(nova);
-  telaRet.memoria = gravada || nova;
+  const anterior = telaRet.memoria || memoriaVazia();
+  const r = await gravarMemoriaFornecedores(confirmaFornecedores(anterior, confirmacoes), anterior);
+  if(r.memoria) telaRet.memoria = r.memoria;
   telaRet.fechaConfirmacao = null;
   mostraAlertasRet();
-  if(!gravada) mostraMensagem(elRet('retMemoriaAviso'), 'aviso', 'Não consegui guardar a memória neste navegador: a confirmação vale só até fechar a página.');
+  if(!r.ok) mostraMensagem(elRet('retMemoriaAviso'), 'alerta', r.motivo + ' A confirmação não foi gravada.');
 }
 
 // As checagens das travas, para checagensDom: verde com quantos passaram, vermelha com
@@ -502,7 +536,8 @@ async function baixaExcelRet(){
 function iniciaTelaRet(){
   preencheEmpresasRet();
   telaRet.memoria = memoriaVazia();
-  lerMemoriaFornecedores().then(m => { telaRet.memoria = m; mostraResumoMemoriaRet(); mostraAlertasRet(); });
+  carregaMemoriaRet();
+  elRet('retMemoriaLevar').addEventListener('click', levaMemoriaLocalRet);
   elRet('retNsa').addEventListener('input', () => { limpaGeradoRet(); atualizaGerarRet(); });
   elRet('retGerarTeste').addEventListener('click', () => gerarRet(true));
   elRet('retGerarCompleto').addEventListener('click', () => gerarRet(false));
