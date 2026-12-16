@@ -9,3 +9,5 @@ referencia/
 *.RET
 *.ret
 CLAUDE.md
+node_modules/
+.firebase/

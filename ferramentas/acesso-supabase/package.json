@@ -1,0 +1,13 @@
+{
+  "name": "acesso-supabase",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ferramenta local: grava no Firebase Auth as marcações (custom claims) usadas pelo Supabase. Não faz parte do site.",
+  "type": "module",
+  "scripts": {
+    "marcar": "node marcar-usuarios.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

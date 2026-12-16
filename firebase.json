@@ -1,0 +1,38 @@
+{
+  "hosting": {
+    "site": "central-financeira-crv",
+    "public": ".",
+    "ignore": [
+      "EXEMPLOS/**",
+      "exemplos/**",
+      "_referencia/**",
+      "ferramentas/**",
+      "referencia/**",
+      "CLAUDE.md",
+      ".claude/**",
+      "testes/**",
+      "firestore.rules",
+      "firebase.json",
+      ".firebaserc",
+      "**/.*",
+      "**/node_modules/**",
+      "*.xlsx",
+      "*.xls",
+      "*.pdf",
+      "*.PDF",
+      "*.RET",
+      "*.ret",
+      "*.md",
+      "**/*.xlsx",
+      "**/*.xls",
+      "**/*.pdf",
+      "**/*.PDF",
+      "**/*.RET",
+      "**/*.ret",
+      "**/*.md",
+      ".git/**",
+      "**/.git/**",
+      "node_modules/**"
+    ]
+  }
+}

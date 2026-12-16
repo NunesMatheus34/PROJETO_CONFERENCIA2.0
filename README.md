@@ -4,7 +4,22 @@ Site de conferências financeiras: compara o DDA dos bancos com o relatório de 
 confere códigos de barras e monta o arquivo .RET do DDA. Os resultados são usados para **pagar fornecedores**:
 um erro aqui manda dinheiro para o lugar errado, por isso o site confere tudo e bloqueia o que não fecha.
 
-Feito em HTML, CSS e JavaScript puro (sem build e sem framework) e publicado no GitHub Pages.
+Feito em HTML, CSS e JavaScript puro (sem build e sem framework).
+
+**Endereço:** <https://central-financeira-crv.web.app> (Firebase Hosting, projeto `central-financeira-70660`,
+site `central-financeira-crv`).
+
+## Como publicar
+
+1. Grave as mudanças no GitHub: `git add`, `git commit` e `git push`.
+2. Publique no Firebase Hosting (na pasta do projeto):
+   ```
+   npm install -g firebase-tools   (só na primeira vez)
+   firebase login                  (só na primeira vez)
+   firebase deploy --only hosting
+   ```
+   O `firebase.json` publica só no site `central-financeira-crv` e o `ignore` dele deixa de fora
+   EXEMPLOS/, _referencia/, testes/, .claude/, arquivos .md, planilhas, PDFs, .RET e arquivos que começam com ponto.
 
 ## Como usar
 
@@ -95,7 +110,7 @@ Aberto direto do disco (`file://`), alguns navegadores não deixam o teste ler o
    (`nome.sobrenome@conferencia.local`); ninguém precisa ter e-mail de verdade.
 3. **Firestore Database:** crie o banco e, em **Regras**, cole todo o conteúdo de `firestore.rules` e publique.
 4. **Authentication › Configurações › Domínios autorizados:** acrescente o domínio do site
-   (`<usuario>.github.io`).
+   (`central-financeira-crv.web.app`; e `<usuario>.github.io`, se ainda usar o GitHub Pages).
 5. **Primeiro administrador:** crie a conta pelo próprio site e, no console (Firestore › `usuarios` › o documento
    da conta), troque `papel` para `adm` e `status` para `liberado`. Os próximos usuários são liberados pela tela
    Administração › Usuários.
