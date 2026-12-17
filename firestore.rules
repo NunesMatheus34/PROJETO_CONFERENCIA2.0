@@ -85,7 +85,7 @@ service cloud.firestore {
         && p.keys().hasOnly(['telas', 'empresas'])
         && p.keys().hasAll(['telas', 'empresas'])
         && p.telas is list && p.telas.size() <= 10
-        && p.telas.hasOnly(['conferencia-dda', 'codigo-barras', 'conferencia-boletos', 'dda-ret'])
+        && p.telas.hasOnly(['conferencia-dda', 'codigo-barras', 'conferencia-boletos', 'dda-ret', 'provisao'])
         && p.empresas is list && p.empresas.size() <= 10
         && p.empresas.hasOnly(['crv-matriz', 'crv-filial', 'rubi-matriz', 'rubi-filial']);
     }
@@ -205,11 +205,11 @@ service cloud.firestore {
     function abasValidas(a) {
       return a is map
         && a.keys().hasOnly(['ok', 'data', 'nome', 'banco', 'sis', 'valor', 'dup', 'mesmo', 'duplo', 'linha',
-                             'verif', 'sem', 'dda', 'noArquivo', 'fora', 'atencao'])
+                             'verif', 'sem', 'dda', 'noArquivo', 'fora', 'atencao', 'notas', 'dias'])
         && qtdOk(a, 'ok') && qtdOk(a, 'data') && qtdOk(a, 'nome') && qtdOk(a, 'banco') && qtdOk(a, 'sis')
         && qtdOk(a, 'valor') && qtdOk(a, 'dup') && qtdOk(a, 'mesmo') && qtdOk(a, 'duplo') && qtdOk(a, 'linha')
         && qtdOk(a, 'verif') && qtdOk(a, 'sem') && qtdOk(a, 'dda') && qtdOk(a, 'noArquivo') && qtdOk(a, 'fora')
-        && qtdOk(a, 'atencao');
+        && qtdOk(a, 'atencao') && qtdOk(a, 'notas') && qtdOk(a, 'dias');
     }
 
     match /historico/{registro} {
@@ -227,7 +227,7 @@ service cloud.firestore {
         && request.resource.data.login == request.auth.token.email
         && request.resource.data.nome == meuCadastro().nome
         && request.resource.data.quando == request.time
-        && request.resource.data.tela in ['conferencia-dda', 'codigo-barras', 'conferencia-boletos', 'dda-ret']
+        && request.resource.data.tela in ['conferencia-dda', 'codigo-barras', 'conferencia-boletos', 'dda-ret', 'provisao']
         && podeTela(meuCadastro(), request.resource.data.tela)
         && request.resource.data.banco in ['santander', 'itau', 'bradesco', '']
         && request.resource.data.empresa in ['crv-matriz', 'crv-filial', 'rubi-matriz', 'rubi-filial']
