@@ -21,6 +21,8 @@
      login, permissões e histórico resumido. Os arquivos continuam lidos só no navegador.
      Provisão (etapa 6A): o supabase-js vem do jsDelivr (o cdnjs não tem), com versão fixa no caminho, e
      connect-src libera SÓ o projeto do Supabase (as linhas das notas de entrada vão para lá).
+     Provisão (etapa 6B): o Chart.js vem do cdnjs (já liberado em script-src); ele desenha num <canvas>
+     e não precisa de estilo dentro do HTML nem de connect-src novo.
      Não há script nem estilo dentro do HTML (style=, onclick=). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com https://www.gstatic.com/firebasejs/ https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://vpcsccokpkenfxxmbxqt.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Central Financeira</title>
@@ -62,6 +64,11 @@
      versão fixa 2.120.1 + integrity (SRI). Não está no cdnjs: vem do jsDelivr. Usado só por js/login/supabase.js. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"
         integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7"
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+<!-- Chart.js (gráfico do Painel da Provisão): versão fixa 4.5.1 + integrity (SRI). Usado só por js/telas/provisao-painel.js. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.1/chart.umd.min.js"
+        integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ"
         crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 
 <!-- Fonte IBM Plex (não existe no cdnjs; sem ela a página usa a fonte do sistema) -->
@@ -567,13 +574,144 @@
            A planilha é lida neste navegador; só as linhas das notas vão para o banco da Provisão.</p>
       </header>
       <p class="mensagem mensagem-alerta" id="provSemBanco" role="alert" hidden></p>
+      <!-- filtro de empresa: vale para todas as abas -->
+      <div class="escolhas prov-escolhas">
+        <label class="campo">
+          <span class="campo-rotulo">Empresa</span>
+          <select id="provEmpresa"><option value="">Todas</option></select>
+        </label>
+        <button type="button" class="botao" id="provAtualizar">Atualizar</button>
+      </div>
+      <!-- avisos sempre visíveis (cada um leva para a aba certa) -->
+      <div class="mensagem mensagem-alerta" id="provErro" role="alert" hidden></div>
+      <div class="prov-avisos" id="provAvisos" aria-live="polite"></div>
       <div class="abas abas-tela" role="tablist" aria-label="Partes da Provisão">
-        <button type="button" class="aba" role="tab" id="provImportarAba" aria-controls="provImportar" aria-selected="true">Importar notas de entrada</button>
-        <button type="button" class="aba" role="tab" id="provConferenciaAba" aria-controls="provConferencia" aria-selected="false">Conferência</button>
+        <button type="button" class="aba" role="tab" id="provAba-painel" data-aba="painel" aria-controls="provParte-painel" aria-selected="true">Painel</button>
+        <button type="button" class="aba" role="tab" id="provAba-previsao" data-aba="previsao" aria-controls="provParte-previsao" aria-selected="false">Previsão</button>
+        <button type="button" class="aba" role="tab" id="provAba-inspecao" data-aba="inspecao" aria-controls="provParte-inspecao" aria-selected="false">Em inspeção</button>
+        <button type="button" class="aba" role="tab" id="provAba-fornecedores" data-aba="fornecedores" aria-controls="provParte-fornecedores" aria-selected="false">Fornecedores</button>
+        <button type="button" class="aba" role="tab" id="provAba-importar" data-aba="importar" aria-controls="provParte-importar" aria-selected="false">Importar</button>
       </div>
 
-      <!-- A) Importar o Relatório de Entradas I (RCO0408R) -->
-      <div id="provImportar" role="tabpanel" aria-labelledby="provImportarAba">
+      <!-- 0) Painel: os próximos 7 dias úteis em barras empilhadas -->
+      <div id="provParte-painel" role="tabpanel" aria-labelledby="provAba-painel">
+        <div class="bloco">
+          <div class="escolhas prov-escolhas-painel">
+            <label class="campo campo-estreito">
+              <span class="campo-rotulo">Previsão a partir de</span>
+              <input type="date" id="provPainelData">
+            </label>
+            <div class="campo campo-estreito">
+              <span class="campo-rotulo" id="provAgruparRotulo">Agrupar por</span>
+              <div class="alternar" role="group" aria-labelledby="provAgruparRotulo">
+                <button type="button" class="alternar-botao" data-agrupar="empresa" aria-pressed="true">Empresa</button>
+                <button type="button" class="alternar-botao" data-agrupar="forma" aria-pressed="false">Forma</button>
+              </div>
+            </div>
+          </div>
+          <p class="campo-dica">Sempre os próximos 7 dias úteis a partir da data (sem sábado, domingo e feriado).</p>
+        </div>
+        <div class="mensagem mensagem-alerta" id="provPainelAlerta" role="alert" hidden></div>
+        <div class="mensagem mensagem-aviso" id="provPainelAviso" role="status" hidden></div>
+        <div id="provPainelResultado" hidden>
+          <div class="cartoes prov-numeros">
+            <div class="cartao cartao-fixo"><span class="cartao-nome">Total dos 7 dias</span><span class="cartao-qtd" id="provPainelTotal"></span><span class="cartao-total" id="provPainelPeriodo"></span></div>
+            <div class="cartao cartao-fixo"><span class="cartao-nome">Firme</span><span class="cartao-qtd" id="provPainelFirme"></span><span class="cartao-total">nota lançada</span></div>
+            <div class="cartao cartao-fixo"><span class="cartao-nome">Estimado</span><span class="cartao-qtd" id="provPainelEstimado"></span><span class="cartao-total">em inspeção</span></div>
+            <div class="cartao cartao-fixo"><span class="cartao-nome">Maior dia</span><span class="cartao-qtd" id="provPainelMaior"></span><span class="cartao-total" id="provPainelMaiorDia"></span></div>
+          </div>
+          <div class="bloco prov-grafico">
+            <ul class="prov-legenda" id="provLegenda" aria-label="Legenda do gráfico"></ul>
+            <div class="prov-grafico-area"><canvas id="provGrafico" role="img" aria-label="Gráfico de barras: valor a pagar por dia útil"></canvas></div>
+            <p class="campo-dica" id="provGraficoSem" hidden>O gráfico não carregou (sem internet?). Os valores estão na tabela abaixo.</p>
+          </div>
+          <div class="tabela-caixa tabela-solta">
+            <table class="tabela">
+              <thead><tr id="provPainelCab"></tr></thead>
+              <tbody id="provPainelCorpo"></tbody>
+              <tfoot><tr id="provPainelRodape"></tr></tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1) Previsão: próximos 30 (ou 60) dias úteis, um dia por linha -->
+      <div id="provParte-previsao" role="tabpanel" aria-labelledby="provAba-previsao" hidden>
+        <div class="bloco">
+          <div class="escolhas prov-escolhas-painel">
+            <label class="campo campo-estreito">
+              <span class="campo-rotulo">Período</span>
+              <select id="provPrevDias">
+                <option value="30">Próximos 30 dias úteis</option>
+                <option value="60">Próximos 60 dias úteis</option>
+              </select>
+            </label>
+            <button type="button" class="botao" id="provPrevExcel" disabled>Exportar Excel</button>
+          </div>
+          <p class="campo-dica">Clique no dia para ver os títulos. <b>Firme</b> = nota lançada; <b>estimado</b> = nota em inspeção.</p>
+        </div>
+        <div class="mensagem mensagem-alerta" id="provPrevAlerta" role="alert" hidden></div>
+        <div class="mensagem mensagem-aviso" id="provPrevAviso" role="status" hidden></div>
+        <div id="provPrevResultado" hidden>
+          <div class="cartoes prov-numeros">
+            <div class="cartao cartao-fixo"><span class="cartao-nome">Total do período</span><span class="cartao-qtd" id="provPrevTotal"></span><span class="cartao-total" id="provPrevPeriodo"></span></div>
+            <div class="cartao cartao-fixo"><span class="cartao-nome">Firme</span><span class="cartao-qtd" id="provPrevFirme"></span></div>
+            <div class="cartao cartao-fixo"><span class="cartao-nome">Estimado</span><span class="cartao-qtd" id="provPrevEstimado"></span></div>
+          </div>
+          <div class="tabela-caixa tabela-solta prov-tabela-dias">
+            <table class="tabela">
+              <thead><tr><th>Data de pagamento</th><th class="num">Boleto</th><th class="num">Depósito</th><th class="num">Guia</th><th class="num">A classificar</th><th class="num">Total firme</th><th class="num">Estimado</th><th class="num">Total</th></tr></thead>
+              <tbody id="provPrevCorpo"></tbody>
+              <tfoot><tr id="provPrevRodape"></tr></tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2) Em inspeção: notas paradas na inspeção e o prazo médio por fornecedor -->
+      <div id="provParte-inspecao" role="tabpanel" aria-labelledby="provAba-inspecao" hidden>
+        <div class="mensagem mensagem-alerta" id="provInspAlerta" role="alert" hidden></div>
+        <div id="provInspResultado" hidden>
+          <p class="info-resultado" id="provInspInfo"></p>
+          <div class="tabela-caixa tabela-solta">
+            <table class="tabela">
+              <thead><tr><th>Empresa</th><th>Fornecedor</th><th>Nota</th><th class="num">Digitação</th><th class="num">Dias em inspeção</th><th class="num">Vencimento</th><th class="num">Dias para vencer</th><th class="num">Valor da nota</th><th>Alerta</th></tr></thead>
+              <tbody id="provInspCorpo"></tbody>
+            </table>
+          </div>
+          <h2 class="prov-subtitulo">Prazo médio de inspeção por fornecedor</h2>
+          <p class="campo-dica">O prazo médio melhora com o tempo de uso: quanto mais notas passarem pela inspeção, mais certo ele fica.
+             Esta lista vale para todas as empresas.</p>
+          <div class="tabela-caixa tabela-solta">
+            <table class="tabela">
+              <thead><tr><th>Fornecedor</th><th class="num">Prazo médio (dias)</th><th class="num">Maior prazo (dias)</th></tr></thead>
+              <tbody id="provPrazoCorpo"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3) Fornecedores: forma de pagamento de cada um -->
+      <div id="provParte-fornecedores" role="tabpanel" aria-labelledby="provAba-fornecedores" hidden>
+        <div class="bloco">
+          <p class="bloco-intro">A forma só vale para os tipos com tratamento "fornecedor" (peças, serviços, CT-e);
+             guias, adiantamentos e cana seguem o tipo.</p>
+          <p class="campo-dica">Ao trocar a forma de um fornecedor, ela é gravada na hora. Notas e total em aberto vêm da previsão.</p>
+        </div>
+        <div class="mensagem mensagem-alerta" id="provFornAlerta" role="alert" hidden></div>
+        <div id="provFornResultado" hidden>
+          <p class="info-resultado" id="provFornInfo"></p>
+          <div class="tabela-caixa tabela-solta">
+            <table class="tabela">
+              <thead><tr><th>Empresa</th><th>Código</th><th>Nome</th><th>Forma de pagamento</th><th class="num">Notas</th><th class="num">Total em aberto</th></tr></thead>
+              <tbody id="provFornCorpo"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4) Importar o Relatório de Entradas I (RCO0408R) -->
+      <div id="provParte-importar" role="tabpanel" aria-labelledby="provAba-importar" hidden>
         <div class="bloco">
           <p class="bloco-intro">Dica: tire o relatório com os <b>últimos 60 dias de digitação</b>. Cada dia de digitação
              do arquivo substitui o mesmo dia no banco, inteiro.</p>
@@ -613,28 +751,6 @@
         </div>
       </div>
 
-      <!-- B) Conferência simples: previsão dos próximos 30 dias (painéis completos na etapa 6B) -->
-      <div id="provConferencia" role="tabpanel" aria-labelledby="provConferenciaAba" hidden>
-        <div class="bloco">
-          <p class="bloco-intro">Previsão de pagamentos dos próximos 30 dias, por data de pagamento:
-             <b>firme</b> (nota lançada) e <b>estimado</b>.</p>
-          <div class="acoes">
-            <button type="button" class="botao botao-principal" id="provAtualizar">Atualizar</button>
-          </div>
-        </div>
-        <div class="mensagem mensagem-alerta" id="provPrevAlerta" role="alert" hidden></div>
-        <div class="mensagem mensagem-aviso" id="provPrevAviso" role="status" hidden></div>
-        <div id="provPrevisao" hidden>
-          <p class="info-resultado mono" id="provPrevInfo"></p>
-          <div class="tabela-caixa tabela-solta">
-            <table class="tabela">
-              <thead><tr><th class="num">Data de pagamento</th><th class="num">Firme</th><th class="num">Estimado</th><th class="num">Total</th></tr></thead>
-              <tbody id="provPrevCorpo"></tbody>
-              <tfoot><tr><td>Total</td><td class="num" id="provPrevFirme"></td><td class="num" id="provPrevEstimado"></td><td class="num" id="provPrevTotal"></td></tr></tfoot>
-            </table>
-          </div>
-        </div>
-      </div>
     </section>
 
     <!-- ===================== AJUDA =====================
@@ -870,7 +986,7 @@
         <h2>Provisão</h2>
         <h3>Para que serve</h3>
         <p>Guarda as notas de entrada do sistema no banco da Provisão (Supabase) e mostra quanto há para pagar
-           em cada data dos próximos 30 dias. É a única tela que envia linhas de planilha para um servidor.</p>
+           nos próximos dias úteis, o que está em inspeção e a forma de pagamento de cada fornecedor. É a única tela que envia linhas de planilha para um servidor.</p>
         <h3>Importar notas de entrada</h3>
         <ol>
           <li>No sistema, tire o <b>Relatório de Entradas I (RCO0408R)</b> com os <b>últimos 60 dias de digitação</b>, em Excel (.xlsx).</li>
@@ -881,8 +997,24 @@
         <p>O arquivo inteiro é <b>recusado</b> (nada é gravado) quando a quantidade de linhas ou a soma do Valor Título não bate
            com a linha TOTAL, quando falta coluna, quando uma data não é data ou quando a empresa não é reconhecida.
            O mesmo dia da mesma empresa em dois arquivos também trava o Gravar: envie só um arquivo por período.</p>
-        <h3>Conferência</h3>
-        <p>Total <b>firme</b> e <b>estimado</b> por data de pagamento, dos próximos 30 dias. Clique em <b>Atualizar</b> depois de gravar.</p>
+        <h3>Filtro e avisos</h3>
+        <p>O filtro <b>Empresa</b> no topo vale para todas as abas. Os avisos no topo (notas vencidas e em inspeção, que vencem em até
+           7 dias, fornecedores a classificar e notas com prefixo desconhecido) ficam sempre à vista; clique num deles para ir à aba certa.
+           Depois de gravar, clique em <b>Atualizar</b>.</p>
+        <h3>Painel</h3>
+        <p>Os próximos <b>7 dias úteis</b> a partir da data escolhida (sem sábado, domingo e feriado), em barras empilhadas por
+           <b>empresa</b> ou por <b>forma</b>. Cada empresa e cada forma tem sempre a mesma cor; o <b>Estimado</b> (nota em inspeção)
+           fica hachurado em cinza no topo de cada barra. A tabela embaixo tem os mesmos valores.</p>
+        <h3>Previsão</h3>
+        <p>Os próximos 30 (ou 60) dias úteis, um dia por linha: o <b>firme</b> separado em boleto, depósito, guia e a classificar,
+           e o <b>estimado</b> à parte. Clique no dia para ver os títulos; "vence sáb → paga seg" mostra quando o pagamento
+           foi para outro dia. <b>Exportar Excel</b> baixa os títulos do período.</p>
+        <h3>Em inspeção</h3>
+        <p>Notas paradas na inspeção, primeiro as <b>vencidas</b>, depois as que <b>vencem em até 7 dias</b>, depois as que estão
+           <b>aguardando</b>. Embaixo, o prazo médio de inspeção de cada fornecedor (melhora com o tempo de uso).</p>
+        <h3>Fornecedores</h3>
+        <p>Escolha a forma de pagamento (boleto, depósito ou guia) de cada fornecedor; os "a classificar" vêm primeiro. A forma só vale
+           para os tipos com tratamento "fornecedor" (peças, serviços, CT-e); guias, adiantamentos e cana seguem o tipo.</p>
         <p>Recebeu a permissão agora e o banco recusa? Saia e entre de novo no site.</p>
       </div>
 
@@ -1132,6 +1264,7 @@
 <script src="js/conferencias/excel-ret.js"></script>
 <script src="js/conferencias/provisao-entradas.js"></script>
 <script src="js/conferencias/provisao-previsao.js"></script>
+<script src="js/conferencias/provisao-inspecao.js"></script>
 <script src="js/excel.js"></script>
 <script src="js/telas/resultado.js"></script>
 <script src="js/telas/dda-bradesco.js"></script>
@@ -1140,6 +1273,8 @@
 <script src="js/telas/boletos.js"></script>
 <script src="js/telas/dda-ret.js"></script>
 <script src="js/telas/verifica-ret.js"></script>
+<script src="js/telas/provisao-painel.js"></script>
+<script src="js/telas/provisao-listas.js"></script>
 <script src="js/telas/provisao.js"></script>
 <script src="js/app.js"></script>
 <!-- login: depois do app (o menu já está montado); a sessão por último, porque é ela que liga tudo -->

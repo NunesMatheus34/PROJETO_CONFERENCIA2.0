@@ -1,21 +1,29 @@
 /* =====================================================================
    TELA PROVISÃO (Caixa › Provisão) — só desenho
-   Duas abas:
-     A) Importar notas de entrada: lê um ou mais Relatórios de Entradas I
-        (RCO0408R) no navegador, mostra o resumo de cada arquivo e, no
-        Gravar, manda cada dia de digitação para a importar_dia do banco;
-        depois mostra o resultado por dia.
-     B) Conferência: total firme e estimado por data de pagamento dos
-        próximos 30 dias (view previsao).
-   As regras estão em js/conferencias/provisao-entradas.js e
-   provisao-previsao.js; a conversa com o banco em js/provisao-dados.js.
-   Tudo que vem do arquivo ou do banco vai para a tela com textContent.
-   O histórico do Firestore recebe só quantidades (títulos e dias).
+   Filtro de empresa no topo (vale para todas as abas), avisos sempre
+   visíveis e cinco abas: Painel (abre primeiro), Previsão, Em inspeção,
+   Fornecedores e Importar.
+   Este arquivo tem o esqueleto (filtro, abas, avisos, quando ler o banco)
+   e a aba Importar (etapa 6A, sem mudança: lê um ou mais Relatórios de
+   Entradas I no navegador e grava cada dia de digitação com a
+   importar_dia). O Painel está em js/telas/provisao-painel.js; Previsão,
+   Em inspeção e Fornecedores em js/telas/provisao-listas.js.
+   As regras estão em js/conferencias/provisao-*.js; a conversa com o
+   banco em js/provisao-dados.js. Tudo que vem do arquivo ou do banco vai
+   para a tela com textContent. O histórico do Firestore recebe só
+   quantidades (títulos e dias).
    ===================================================================== */
 
-// Estado da tela: arquivos lidos ({ nome, empresa, grupo, linhas, resumo } ou { nome, erro }),
-// número da leitura (para descartar uma leitura velha) e se está gravando.
-const telaProv = { arquivos: [], pedido: 0, gravando: false };
+const ABAS_PROVISAO = ['painel', 'previsao', 'inspecao', 'fornecedores', 'importar'];
+
+// Estado da tela.
+//   Importar: arquivos lidos ({ nome, empresa, grupo, linhas, resumo } ou { nome, erro }), número da
+//   leitura (para descartar uma leitura velha) e se está gravando.
+//   Painéis: aba aberta, empresas do banco (filtro), "geração" da leitura (sobe a cada Atualizar ou
+//   troca de filtro: resposta de uma geração velha é descartada), leituras guardadas da geração
+//   (cache) e abas já desenhadas nela (prontas).
+const telaProv = { arquivos: [], pedido: 0, gravando: false,
+  aba: 'painel', aberta: false, empresas: [], geracao: 0, cache: {}, prontas: {} };
 
 // Atalho para os elementos da tela.
 function elProv(id){ return document.getElementById(id); }
@@ -23,15 +31,144 @@ function elProv(id){ return document.getElementById(id); }
 // Data AAAA-MM-DD como dd/mm/aaaa (só para mostrar).
 function dataProv(iso){ return dataBR(iso); }
 
+// Célula de texto (textContent) com classe opcional.
+function celProv(texto, classe){ return cria('td', classe || '', texto); }
+
+// Linha "nada para mostrar" que ocupa a tabela inteira.
+function linhaVaziaProv(texto, colunas){
+  return criaCom('tr', '', [Object.assign(celProv(texto, 'vazio'), { colSpan: colunas })]);
+}
+
+/* ---------- Filtro de empresa e leituras guardadas ---------- */
+
+// Empresa escolhida no filtro ({ id, nome } da tabela empresas) ou null para "Todas".
+function empresaFiltroProv(){
+  const id = elProv('provEmpresa').value;
+  return telaProv.empresas.find(e => String(e.id) === id) || null;
+}
+
+// Lê do banco UMA vez por geração: a mesma chave devolve a mesma leitura (as abas e os avisos
+// dividem as leituras). Se a leitura falhar, ela sai da memória (o próximo pedido tenta de novo).
+function dadoProv(chave, ler){
+  if(!telaProv.cache[chave]){
+    const g = telaProv.geracao;
+    telaProv.cache[chave] = ler().catch(err => { if(g === telaProv.geracao) delete telaProv.cache[chave]; throw err; });
+  }
+  return telaProv.cache[chave];
+}
+
+// Feriados (não mudam com o filtro; ficam guardados até o Atualizar).
+function feriadosProv(){ return dadoProv('feriados', leFeriadosProvisao); }
+
+// Notas em inspeção da empresa do filtro (Em inspeção e avisos).
+function inspecaoProv(){
+  const emp = empresaFiltroProv();
+  return dadoProv('inspecao', () => leInspecaoProvisao(emp ? emp.nome : ''));
+}
+
+// Fornecedores da empresa do filtro (Fornecedores e avisos).
+function fornecedoresProv(){
+  const emp = empresaFiltroProv();
+  return dadoProv('fornecedores', () => leFornecedoresProvisao(emp ? emp.id : ''));
+}
+
+// Começa uma geração nova: esquece as leituras e as abas desenhadas, redesenha os avisos e a aba
+// aberta. Chamada pelo Atualizar, pela troca de empresa e depois de gravar.
+function recarregaProv(){
+  telaProv.geracao++;
+  telaProv.cache = {};
+  telaProv.prontas = {};
+  limpaMensagem(elProv('provErro'));
+  desenhaAvisosProv();
+  carregaAbaProv(telaProv.aba);
+}
+
+// Desenha a aba se ela ainda não foi desenhada nesta geração (a Importar não lê o banco).
+function carregaAbaProv(aba){
+  if(aba === 'importar' || telaProv.prontas[aba] || !telaProv.aberta) return;
+  telaProv.prontas[aba] = true;
+  const desenha = { painel: atualizaPainelProv, previsao: atualizaPrevisaoProv,
+                    inspecao: atualizaInspecaoProv, fornecedores: atualizaFornecedoresProv }[aba];
+  desenha();
+}
+
 /* ---------- Abas ---------- */
 
-// Mostra a aba escolhida ('importar' ou 'conferencia') e marca o botão dela.
+// Mostra a aba escolhida, marca o botão dela e desenha o que ainda não foi lido.
 function trocaAbaProv(aba){
-  elProv('provImportar').hidden = aba !== 'importar';
-  elProv('provConferencia').hidden = aba !== 'conferencia';
-  elProv('provImportarAba').setAttribute('aria-selected', String(aba === 'importar'));
-  elProv('provConferenciaAba').setAttribute('aria-selected', String(aba === 'conferencia'));
-  if(aba === 'conferencia' && elProv('provPrevisao').hidden) atualizaPrevisaoProv();
+  telaProv.aba = aba;
+  ABAS_PROVISAO.forEach(a => {
+    elProv('provParte-' + a).hidden = a !== aba;
+    elProv('provAba-' + a).setAttribute('aria-selected', String(a === aba));
+  });
+  carregaAbaProv(aba);
+}
+
+/* ---------- Avisos do topo ---------- */
+
+// Os quatro avisos do topo (sempre visíveis), cada um um botão que leva para a aba certa.
+// Só aparece o aviso que tem quantidade maior que zero. Leituras que falharem não derrubam os outros.
+async function desenhaAvisosProv(){
+  const g = telaProv.geracao;
+  const area = elProv('provAvisos');
+  const emp = empresaFiltroProv();
+  const [insp, forn, prefixos] = await Promise.allSettled([
+    inspecaoProv(), fornecedoresProv(),
+    dadoProv('prefixos', () => contaPrefixoDesconhecidoProvisao(emp ? emp.id : '')),
+  ]);
+  if(g !== telaProv.geracao) return;
+  const avisos = [];
+  if(insp.status === 'fulfilled'){
+    const c = contaAlertasInspecao(insp.value);
+    avisos.push({ n: c.vencida, cor: 'alerta', texto: c.vencida === 1 ? 'nota vencida e em inspeção' : 'notas vencidas e em inspeção', aba: 'inspecao' });
+    avisos.push({ n: c.vence7, cor: 'aviso', texto: c.vence7 === 1 ? 'nota vence em até 7 dias (em inspeção)' : 'notas vencem em até 7 dias (em inspeção)', aba: 'inspecao' });
+  }
+  if(forn.status === 'fulfilled'){
+    const n = forn.value.filter(fornecedorAClassificar).length;
+    avisos.push({ n, cor: 'aviso', texto: n === 1 ? 'fornecedor a classificar' : 'fornecedores a classificar', aba: 'fornecedores' });
+  }
+  if(prefixos.status === 'fulfilled'){
+    const n = prefixos.value;
+    avisos.push({ n, cor: 'aviso', texto: n === 1 ? 'nota com prefixo desconhecido' : 'notas com prefixo desconhecido', aba: 'importar' });
+  }
+  area.replaceChildren(...avisos.filter(a => a.n > 0).map(a => {
+    const b = criaCom('button', 'prov-aviso st-' + a.cor, [cria('span', 'prov-aviso-qtd', String(a.n)), cria('span', '', a.texto)]);
+    b.type = 'button';
+    b.addEventListener('click', () => trocaAbaProv(a.aba));
+    return b;
+  }));
+  const falha = [insp, forn, prefixos].find(x => x.status === 'rejected');
+  if(falha) mostraErro(elProv('provErro'), 'Alguns avisos não carregaram. ' + falha.reason.message);
+}
+
+/* ---------- Abertura da tela ---------- */
+
+// Primeira vez que a tela aparece com o site liberado: lê as empresas do banco (filtro) e desenha
+// os avisos e a aba aberta. Sem Supabase não faz nada (a tela já diz o porquê).
+async function abreTelaProv(){
+  if(telaProv.aberta || !supabaseConectado()) return;
+  telaProv.aberta = true;
+  try{
+    telaProv.empresas = await carregaEmpresasProvisao();
+  }catch(err){
+    telaProv.aberta = false;
+    mostraErro(elProv('provErro'), err.message);
+    return;
+  }
+  const filtro = elProv('provEmpresa');
+  filtro.replaceChildren(cria('option', '', 'Todas'),
+    ...[...telaProv.empresas].sort((a, b) => String(a.nome).localeCompare(String(b.nome))).map(e => {
+      const o = cria('option', '', e.nome);
+      o.value = String(e.id);
+      return o;
+    }));
+  filtro.firstChild.value = '';
+  recarregaProv();
+}
+
+// A tela está à vista com o site liberado (depois do login)?
+function telaProvVisivel(){
+  return !document.getElementById('tela-provisao').hidden && !document.body.classList.contains('travado');
 }
 
 /* ---------- A) Importar ---------- */
@@ -113,9 +250,6 @@ function mostraLeituraProv(){
   elProv('provGravar').disabled = !bons.length || itens.length > 0;
 }
 
-// Célula de texto (textContent) com classe opcional.
-function celProv(texto, classe){ return cria('td', classe || '', texto); }
-
 // Desenha o resumo antes de gravar: uma linha por arquivo lido.
 function desenhaResumoProv(bons){
   const corpo = elProv('provResumoCorpo');
@@ -167,7 +301,7 @@ async function gravaProv(){
     ? `${ok} dia(s) gravado(s) e ${falhas} recusado(s) pelo banco: veja a coluna Situação.`
     : `Pronto: ${ok} dia(s) gravado(s).`;
   if(falhas) mostraErro(elProv('provAlerta'), `${falhas} dia(s) não foram gravados. Os outros foram. Confira e grave de novo o mesmo arquivo.`);
-  elProv('provPrevisao').hidden = true;   // a conferência lê de novo ao abrir a aba
+  if(ok && telaProv.aberta) recarregaProv();   // os painéis e os avisos leem de novo
 }
 
 // Uma linha do resultado da gravação (r = o que a importar_dia devolveu; erro = frase da recusa).
@@ -183,49 +317,31 @@ function linhaGravadoProv(empresa, dia, r, erro){
   ]);
 }
 
-/* ---------- B) Conferência ---------- */
-
-// Lê a previsão dos próximos 30 dias e desenha a tabela por data de pagamento.
-async function atualizaPrevisaoProv(){
-  const botao = elProv('provAtualizar');
-  limpaMensagem(elProv('provPrevAlerta')); limpaMensagem(elProv('provPrevAviso'));
-  botao.disabled = true;
-  const { de, ate } = periodoPrevisao(new Date());
-  try{
-    const soma = somaPrevisaoPorData(await lePrevisao(de, ate));
-    elProv('provPrevCorpo').replaceChildren(...(soma.dias.length ? soma.dias.map(d => criaCom('tr', '', [
-      celProv(dataProv(d.data), 'num'), celProv(brl(d.firme), 'num'), celProv(brl(d.estimado), 'num'), celProv(brl(d.total), 'num'),
-    ])) : [criaCom('tr', '', [Object.assign(celProv('Nenhum pagamento previsto no período.', 'vazio'), { colSpan: 4 })])]));
-    elProv('provPrevFirme').textContent = brl(soma.firme);
-    elProv('provPrevEstimado').textContent = brl(soma.estimado);
-    elProv('provPrevTotal').textContent = brl(soma.total);
-    elProv('provPrevInfo').textContent = `De ${dataProv(de)} a ${dataProv(ate)} · ${soma.dias.length} data(s) de pagamento`;
-    if(soma.ignoradas) mostraMensagem(elProv('provPrevAviso'), 'aviso',
-      `${soma.ignoradas} linha(s) da previsão sem data, sem valor ou com tipo desconhecido ficaram fora da soma.`);
-    elProv('provPrevisao').hidden = false;
-  }catch(err){
-    elProv('provPrevisao').hidden = true;
-    mostraErro(elProv('provPrevAlerta'), err.message);
-  }
-  botao.disabled = false;
-}
-
 /* ---------- Ligação ---------- */
 
-// Liga as abas, a caixa de arquivos e os botões da tela (chamada uma vez pelo js/app.js).
-// Sem Supabase (SDK não carregou ou não configurado), a tela diz o porquê e trava a caixa.
+// Liga o filtro, as abas, a caixa de arquivos e os botões da tela (chamada uma vez pelo js/app.js).
+// Os painéis leem o banco quando a tela aparece pela primeira vez depois do login (o observador
+// olha a tela e o "travado" do site). Sem Supabase (SDK não carregou ou não configurado), a tela
+// diz o porquê e trava a caixa e os botões.
 function iniciaTelaProvisao(){
-  elProv('provImportarAba').addEventListener('click', () => trocaAbaProv('importar'));
-  elProv('provConferenciaAba').addEventListener('click', () => trocaAbaProv('conferencia'));
+  ABAS_PROVISAO.forEach(a => elProv('provAba-' + a).addEventListener('click', () => trocaAbaProv(a)));
+  elProv('provEmpresa').addEventListener('change', recarregaProv);
+  elProv('provAtualizar').addEventListener('click', recarregaProv);
   ligaCaixaEnvio(elProv('provCaixa'), recebeArquivosProv, { varios: true });
   elProv('provGravar').addEventListener('click', gravaProv);
   elProv('provNova').addEventListener('click', recomecaProv);
-  elProv('provAtualizar').addEventListener('click', atualizaPrevisaoProv);
+  iniciaPainelProv();
+  iniciaListasProv();
+  const olha = () => { if(telaProvVisivel()) abreTelaProv(); };
+  const observador = new MutationObserver(olha);
+  observador.observe(document.getElementById('tela-provisao'), { attributes: true, attributeFilter: ['hidden'] });
+  observador.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   window.addEventListener('load', () => {
     const motivo = typeof motivoSemSupabase === 'function' ? motivoSemSupabase() : 'Supabase indisponível.';
-    if(!motivo) return;
+    if(!motivo){ olha(); return; }
     mostraErro(elProv('provSemBanco'), motivo);
     preparaCaixaEnvio(elProv('provCaixa'), true, 'Banco da Provisão indisponível');
     elProv('provAtualizar').disabled = true;
+    elProv('provEmpresa').disabled = true;
   });
 }

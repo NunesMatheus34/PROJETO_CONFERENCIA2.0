@@ -34,7 +34,10 @@
      Itaú fictício com metades do código, Nº Doc. quebrado, contagem diferente;
      Excel com linha sem "Até Venc.") e a prova do arquivo gerado (SHA-256,
      releitura antes do download com arquivo editado de vários jeitos,
-     "Verificar um .RET" com DDA e sacador/avalista, Excel de conferência).
+     "Verificar um .RET" com DDA e sacador/avalista, Excel de conferência) e os
+     painéis da Provisão (7 dias úteis com fim de semana e feriado, agrupamento
+     por dia firme × estimado por empresa e por forma, ordem dos alertas da
+     inspeção, fornecedores e o Excel da previsão lido de volta).
      ===================================================================== -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Testes da Conferência</title>
@@ -112,6 +115,7 @@
 <script src="../js/conferencias/excel-ret.js"></script>
 <script src="../js/conferencias/provisao-entradas.js"></script>
 <script src="../js/conferencias/provisao-previsao.js"></script>
+<script src="../js/conferencias/provisao-inspecao.js"></script>
 <script src="../js/excel.js"></script>
 <script src="../js/telas/resultado.js"></script>
 <!-- só para as colunas da tabela (o destaque vermelho); a tela não é ligada aqui -->
@@ -2279,20 +2283,102 @@ async function rodaTestes(){
     confere('Só o dia 10 da empresa 11', r.length === 1 && r[0].dia === '2027-01-10' && r[0].arquivos.join() === 'a.xlsx,b.xlsx', JSON.stringify(r));
   });
 
-  await teste('Provisão: conferência firme × estimado por data de pagamento', () => {
-    const s = somaPrevisaoPorData([
-      { data_pagamento: '2027-01-12', valor: 100.1, tipo: 'firme' },
-      { data_pagamento: '2027-01-12', valor: 0.2, tipo: 'firme' },
-      { data_pagamento: '2027-01-12', valor: 50, tipo: 'estimado' },
-      { data_pagamento: '2027-01-11', valor: '10.5', tipo: 'ESTIMADO' },
-      { data_pagamento: null, valor: 1, tipo: 'firme' },
-      { data_pagamento: '2027-01-11', valor: 1, tipo: 'outro' },
-    ]);
-    confere('Datas em ordem, somas sem erro de arredondamento', s.dias.map(d => d.data).join() === '2027-01-11,2027-01-12'
-      && s.dias[1].firme === 100.3 && s.dias[1].estimado === 50 && s.dias[1].total === 150.3, JSON.stringify(s.dias));
-    confere('Totais do período e linhas fora da soma contadas', s.firme === 100.3 && s.estimado === 60.5 && s.total === 160.8 && s.ignoradas === 2, JSON.stringify(s));
-    const p = periodoPrevisao(new Date(2027, 0, 20));
-    confere('Período: hoje até hoje + 30 dias', p.de === '2027-01-20' && p.ate === '2027-02-19', JSON.stringify(p));
+  await teste('Provisão: 7 dias úteis (fim de semana e feriado)', () => {
+    const feriados = ['2026-12-25', '2027-01-01'];
+    const d = proximosDiasUteis('2026-12-18', 7, feriados);   // sexta
+    confere('Sexta conta; pula sáb/dom e o feriado de 25/12',
+      d.join() === '2026-12-18,2026-12-21,2026-12-22,2026-12-23,2026-12-24,2026-12-28,2026-12-29', d.join());
+    const s = proximosDiasUteis('2026-12-26', 3, feriados);   // sábado
+    confere('Começando no sábado: o 1º dia é a segunda', s.join() === '2026-12-28,2026-12-29,2026-12-30', s.join());
+    const f = proximosDiasUteis('2027-01-01', 1, feriados);   // feriado
+    confere('Começando no feriado: o 1º dia é o próximo útil', f.join() === '2027-01-04', f.join());
+    confere('Sem feriados: 7 dias seguidos de seg a sex', proximosDiasUteis('2026-12-21', 7, []).length === 7
+      && proximosDiasUteis('2026-12-21', 7, [])[5] === '2026-12-28');
+    confere('"vence sáb → paga seg" só quando o dia muda', rotuloVenceProvisao('2026-12-19', '2026-12-21') === 'vence sáb → paga seg'
+      && rotuloVenceProvisao('2026-12-21', '2026-12-21') === '' && rotuloVenceProvisao('', '2026-12-21') === '');
+  });
+
+  // linhas fictícias da view previsao (empresas com os nomes do banco; fornecedores inventados)
+  const PREV = [
+    { id: 1, empresa: 'Rubi Filial', fornecedor: 'Fornecedor Alfa', numero_nota: '00123', prefixo: 'NF', forma: 'boleto',   data_pagamento: '2026-12-21', vencimento: '2026-12-19', valor: 0.1, estimado: false, situacao: 'lançada' },
+    { id: 2, empresa: 'CRV Matriz',  fornecedor: 'Fornecedor Beta', numero_nota: '9',     prefixo: 'CTE', forma: 'Depósito', data_pagamento: '2026-12-21', vencimento: '2026-12-21', valor: '0.2', estimado: false, situacao: '' },
+    { id: 3, empresa: 'CRV Matriz',  fornecedor: 'Fornecedor Beta', numero_nota: '10',    prefixo: 'NF', forma: null,       data_pagamento: '2026-12-22', vencimento: '2026-12-22', valor: 1000, estimado: false, situacao: '' },
+    { id: 4, empresa: 'CRV Minas',   fornecedor: 'Fornecedor Gama', numero_nota: '55',    prefixo: 'NF', forma: 'boleto',   data_pagamento: '2026-12-22', vencimento: '2026-12-22', valor: 500, estimado: true,  situacao: 'em inspeção' },
+    { id: 5, empresa: 'CRV Minas',   fornecedor: 'Fornecedor Gama', numero_nota: '56',    prefixo: 'GU', forma: 'guia',     data_pagamento: '2026-12-22', vencimento: '2026-12-22', valor: 250.5, estimado: false, situacao: '' },
+    { id: 6, empresa: 'CRV Matriz',  fornecedor: 'Fornecedor Beta', numero_nota: '11',    prefixo: 'NF', forma: 'boleto',   data_pagamento: '2027-02-01', vencimento: '2027-02-01', valor: 7, estimado: false, situacao: '' },
+    { id: 7, empresa: 'CRV Matriz',  fornecedor: 'Fornecedor Beta', numero_nota: '12',    prefixo: 'NF', forma: 'boleto',   data_pagamento: null,         vencimento: '2026-12-21', valor: 9, estimado: false, situacao: '' },
+    { id: 8, empresa: 'CRV Matriz',  fornecedor: 'Fornecedor Beta', numero_nota: '13',    prefixo: 'NF', forma: 'boleto',   data_pagamento: '2026-12-21', vencimento: '2026-12-21', valor: 9, estimado: null,  situacao: '' },
+  ];
+  const DIAS7 = proximosDiasUteis('2026-12-21', 7, ['2026-12-25']);
+
+  await teste('Provisão: Painel agrupado por empresa (firme × estimado)', () => {
+    const a = agrupaPainelProvisao(PREV, DIAS7, 'empresa');
+    confere('Empresas na ordem fixa e o Estimado por último (topo da pilha)',
+      a.series.map(x => x.nome).join() === 'CRV Matriz,CRV Minas,Rubi Filial,Estimado (em inspeção)', a.series.map(x => x.nome).join());
+    confere('Cor fixa de cada empresa', a.series[0].cor === '#257de0' && a.series[1].cor === '#f47230' && a.series[2].cor === '#f2a600'
+      && corEmpresaProvisao('rubi matriz') === '#00b894' && a.series[3].estimado === true);
+    confere('Somas por dia sem erro de arredondamento (0,1 + 0,2 = 0,3)', a.totaisDia[0] === 0.3 && a.totaisDia[1] === 1750.5, JSON.stringify(a.totaisDia));
+    confere('Firme, estimado, total e maior dia', a.firme === 1250.8 && a.estimado === 500 && a.total === 1750.8
+      && a.maiorDia.data === '2026-12-22' && a.maiorDia.valor === 1750.5, JSON.stringify([a.firme, a.estimado, a.total, a.maiorDia]));
+    confere('Fora dos 7 dias e linhas sem data/sem marca de estimado contadas à parte', a.foraDosDias === 1 && a.ignoradas === 2, `${a.foraDosDias} · ${a.ignoradas}`);
+    const s = agrupaPainelProvisao(PREV.filter(r => r.empresa === 'CRV Minas'), DIAS7, 'empresa');
+    confere('Com filtro a cor da empresa não muda', s.series[0].nome === 'CRV Minas' && s.series[0].cor === '#f47230');
+  });
+
+  await teste('Provisão: Painel agrupado por forma', () => {
+    const a = agrupaPainelProvisao(PREV, DIAS7, 'forma');
+    confere('As 4 formas sempre, com as cores fixas, e o Estimado por último',
+      a.series.map(x => x.id + x.cor).join() === 'boleto#257de0,deposito#f47230,guia#00b894,classificar#b3b3b3,estimado#b3b3b3', a.series.map(x => x.id).join());
+    const v = id => a.series.find(x => x.id === id).valores;
+    confere('Boleto, Depósito (com acento no banco), Guia e A classificar (forma vazia)',
+      v('boleto')[0] === 0.1 && v('deposito')[0] === 0.2 && v('guia')[1] === 250.5 && v('classificar')[1] === 1000, JSON.stringify(a.series.map(x => x.valores.slice(0, 2))));
+    confere('O estimado não entra na forma (o boleto estimado de 500 fica só no Estimado)', v('boleto')[1] === 0 && v('estimado')[1] === 500);
+    const u = unidadeEixoProvisao(1750.5), mi = unidadeEixoProvisao(2500000);
+    confere('Eixo em R$ mil ou R$ mi', u.nome === 'R$ mil' && marcaEixoProvisao(1500, u) === '1,5' && mi.nome === 'R$ mi' && marcaEixoProvisao(2500000, mi) === '2,5');
+  });
+
+  await teste('Provisão: aba Previsão por dia e Excel', async () => {
+    const s = somaPrevisaoDiaria(PREV);
+    confere('Uma linha por data de pagamento, em ordem', s.dias.map(d => d.data).join() === '2026-12-21,2026-12-22,2027-02-01', s.dias.map(d => d.data).join());
+    const d2 = s.dias[1];
+    confere('Firme separado em boleto/depósito/guia/a classificar e estimado à parte',
+      d2.boleto === 0 && d2.guia === 250.5 && d2.classificar === 1000 && d2.firme === 1250.5 && d2.estimado === 500 && d2.total === 1750.5, JSON.stringify(d2));
+    confere('Total geral do período', s.firme === 1257.8 && s.estimado === 500 && s.total === 1757.8 && s.ignoradas === 2, JSON.stringify([s.firme, s.total]));
+    const aba = abaExcelPrevisao(s.titulos, '2026-12-21', '2027-02-01', '');
+    confere('Excel: um título por linha, nota e prefixo como texto', aba.linhas.length === 6 && aba.colunas[2].fmt === '@' && aba.linhas[0][2] === '9',
+      JSON.stringify(aba.linhas[0]));
+    const buffer = await montaExcel([aba]);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buffer);
+    const ws = wb.getWorksheet('Previsão');
+    const alfa = [3, 4, 5, 6, 7, 8].map(i => ws.getRow(i)).find(r => r.getCell(2).value === 'Fornecedor Alfa');
+    confere('Excel lido de volta: nota "00123" sem perder o zero, datas como data, valor como número',
+      alfa && alfa.getCell(3).value === '00123' && alfa.getCell(5).value instanceof Date
+      && alfa.getCell(5).value.toISOString().slice(0, 10) === '2026-12-19' && alfa.getCell(7).value === 0.1 && alfa.getCell(8).value === 'Boleto',
+      alfa ? JSON.stringify(alfa.values) : 'linha não achada');
+    const est = [3, 4, 5, 6, 7, 8].map(i => ws.getRow(i)).find(r => r.getCell(3).value === '55');
+    confere('Excel: título estimado marcado "Sim"', est && est.getCell(9).value === 'Sim');
+  });
+
+  await teste('Provisão: ordem dos alertas da inspeção e fornecedores', () => {
+    const notas = [
+      { fornecedor: 'B', alerta: 'aguardando', dias_para_vencer: 30 },
+      { fornecedor: 'C', alerta: 'vence em até 7 dias', dias_para_vencer: 5 },
+      { fornecedor: 'D', alerta: 'vencida e em inspeção', dias_para_vencer: -2 },
+      { fornecedor: 'E', alerta: 'vence em até 7 dias', dias_para_vencer: 1 },
+      { fornecedor: 'F', alerta: 'VENCIDA E EM INSPEÇÃO', dias_para_vencer: -10 },
+      { fornecedor: 'A', alerta: null, dias_para_vencer: null },
+    ];
+    const o = ordenaInspecao(notas).map(r => r.fornecedor).join('');
+    confere('Vencida, depois vence em até 7 dias, depois aguardando (menos dias primeiro)', o === 'FDECBA', o);
+    const c = contaAlertasInspecao(notas);
+    confere('Contagem dos avisos', c.vencida === 2 && c.vence7 === 2 && c.aguardando === 2, JSON.stringify(c));
+    const f = ordenaFornecedoresProvisao([{ nome: 'Zeta', forma_pagamento: 'boleto' }, { nome: 'Beta', forma_pagamento: '' },
+      { nome: 'Alfa', forma_pagamento: 'guia' }, { nome: 'Gama', forma_pagamento: null }]).map(x => x.nome).join();
+    confere('Fornecedores a classificar primeiro', f === 'Beta,Gama,Alfa,Zeta', f);
+    const ab = abertoPorFornecedorProvisao(linhasPrevisaoProvisao(PREV).linhas);
+    const beta = ab[chaveFornecedorProvisao('CRV Matriz', 'Fornecedor Beta')];
+    confere('Notas e total em aberto por fornecedor', beta.notas === 3 && beta.total === 1007.2, JSON.stringify(beta));
   });
 
   await teste('Provisão: permissão, histórico e chave do Supabase', () => {
