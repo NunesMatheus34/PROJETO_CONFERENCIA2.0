@@ -8,9 +8,13 @@
      - linha 4: cabeçalho (as colunas são achadas pelo NOME, nunca pela
        posição); a coluna SEM cabeçalho entre "Valor PIS" e "Valor IRRF"
        é o INSS;
-     - da linha 5 até a linha "T  O  T  A  L": um título por linha.
+     - da linha 5 até a linha "T  O  T  A  L": um título por linha;
+     - linha de CONTINUAÇÃO (parcela adicional da nota de cima): Dt Vencto,
+       Mod, N.Nota, Dt.Digit. e Código vazios, só Venc Dupl e Vlr Dupli
+       preenchidos. Ela herda os dados da última linha principal e vai com
+       valor_nota, valor_titulo e impostos 0 e parcela 2, 3... (a principal é 1).
    O arquivo inteiro é RECUSADO (nada é gravado) quando a quantidade de
-   linhas não bate com a da linha TOTAL ou a soma do Valor Título não bate
+   linhas PRINCIPAIS não bate com a da linha TOTAL ou a soma do Valor Título não bate
    com o total dela (tolerância 0,01), quando falta coluna, quando uma data
    não é data, ou quando a empresa não é reconhecida.
    Nada aqui corrige ou completa valor, data ou nota: só copia, confere e
@@ -51,8 +55,14 @@ const COLUNAS_ENTRADAS = [
   { campo: 'iss',          tipo: 'numero', nomes: ['VALORISQN', 'VALORISS', 'VLRISS', 'ISS', 'ISQN'] },
 ];
 
-// Ordem dos campos de cada linha enviada para importar_dia (a mesma do pedido da etapa).
-const CAMPOS_LINHA_ENTRADAS = COLUNAS_ENTRADAS.map(c => c.campo);
+// Ordem dos campos de cada linha enviada para importar_dia (a mesma do pedido da etapa),
+// mais "parcela" (1 = linha principal; 2, 3... = parcelas adicionais da mesma nota).
+const CAMPOS_LINHA_ENTRADAS = [...COLUNAS_ENTRADAS.map(c => c.campo), 'parcela'];
+
+// Campos que a parcela adicional copia da última linha principal.
+const CAMPOS_HERDADOS_PARCELA = ['digitacao', 'codigo', 'nome', 'mod', 'nota', 'emissao', 'dt_vencto'];
+// Campos que a parcela adicional grava como 0 (o valor da nota já está na linha principal).
+const CAMPOS_ZERADOS_PARCELA = ['valor_nota', 'valor_titulo', 'ipi', 'pis', 'inss', 'irrf', 'csll', 'cofins', 'iss'];
 
 // Texto do cabeçalho reduzido para comparar: maiúsculo, sem acento, só letras e números.
 function chaveCabecalhoEntradas(v){
@@ -187,7 +197,9 @@ function empresaDoRelatorioEntradas(a1, b1, empresasBanco){
   return { empresa: achadas[0], grupo };
 }
 
-// Lê UMA linha de título e devolve { linha } (campos de CAMPOS_LINHA_ENTRADAS) ou { erro }.
+// Lê UMA linha de título e devolve { linha } ou { erro }. Linha principal sai com parcela 1;
+// linha de continuação sai com { continuacao: true } e só os campos dela (a herança é feita
+// em leRelatorioEntradas, que sabe qual é a última linha principal).
 function linhaTituloEntradas(leitura, i, colunas){
   const bruta = leitura.matriz[i];
   const n = leitura.linhaExcel(i);
@@ -210,9 +222,34 @@ function linhaTituloEntradas(leitura, i, colunas){
       linha[col.campo] = v === null || v === undefined ? '' : String(v).trim();
     }
   }
+  const semIdentificacao = !linha.dt_vencto && !linha.mod && !linha.nota && !linha.digitacao && !linha.codigo;
+  if(semIdentificacao) return continuacaoEntradas(linha, n);
   if(!linha.digitacao) return { erro: `Linha ${n}: sem Dt.Digit. (data de digitação).` };
   if(linha.valor_titulo === null) return { erro: `Linha ${n}: sem Valor Título.` };
+  linha.parcela = 1;
   return { linha };
+}
+
+// Confere a linha de continuação (sem Dt Vencto, Mod, N.Nota, Dt.Digit. e Código).
+// Precisa ter Venc Dupl e Vlr Dupli; Valor Nota e Valor Título têm que vir vazios ou 0
+// (se viessem com valor, zerar esconderia dinheiro: aí recusa). Devolve { linha } ou { erro }.
+function continuacaoEntradas(linha, n){
+  if(!linha.venc_dupl || linha.vlr_dupl === null)
+    return { erro: `Linha ${n}: sem Dt.Digit. e sem Venc Dupl/Vlr Dupli: não é título nem parcela adicional.` };
+  if(linha.valor_titulo || linha.valor_nota)
+    return { erro: `Linha ${n}: parcela adicional (sem Dt.Digit.) com Valor Nota ou Valor Título preenchido.` };
+  return { linha: { venc_dupl: linha.venc_dupl, vlr_dupl: linha.vlr_dupl }, continuacao: true };
+}
+
+// Completa a parcela adicional com os dados da última linha principal (que tem parcela 1, 2...).
+function completaParcelaEntradas(parcela, anterior){
+  const linha = {};
+  CAMPOS_HERDADOS_PARCELA.forEach(c => { linha[c] = anterior[c]; });
+  linha.venc_dupl = parcela.venc_dupl;
+  linha.vlr_dupl = parcela.vlr_dupl;
+  CAMPOS_ZERADOS_PARCELA.forEach(c => { linha[c] = 0; });
+  linha.parcela = anterior.parcela + 1;
+  return linha;
 }
 
 // Lê o relatório inteiro. leitura = o que lerMatrizComTexto devolve.
@@ -238,14 +275,21 @@ function leRelatorioEntradas(leitura){
   if(totalTitulos === null) return { erro: `Linha ${leitura.linhaExcel(iTotal)} (TOTAL): não achei o total do Valor Título.` };
 
   const linhas = [];
+  let ultima = null;   // última linha lida (principal ou parcela), para a parcela seguinte herdar
   for(let i = iCab + 1; i < iTotal; i++){
     if(linhaVaziaEntradas(leitura.matriz[i])) continue;
     const r = linhaTituloEntradas(leitura, i, colunas);
     if(r.erro) return r;
-    linhas.push(r.linha);
+    if(r.continuacao){
+      if(!ultima) return { erro: `Linha ${leitura.linhaExcel(i)}: parcela adicional (sem Dt.Digit.) sem uma linha de título antes dela.` };
+      ultima = completaParcelaEntradas(r.linha, ultima);
+    } else ultima = r.linha;
+    linhas.push(ultima);
   }
-  if(linhas.length !== quantidadeTotal)
-    return { erro: `A quantidade de títulos não bate: ${linhas.length} linha(s) lidas e a linha TOTAL diz ${quantidadeTotal} (diferença de ${Math.abs(linhas.length - quantidadeTotal)}). Nada foi gravado.` };
+  // o TOTAL conta só as linhas principais (as parcelas adicionais não são títulos novos)
+  const principais = linhas.filter(l => l.parcela === 1).length;
+  if(principais !== quantidadeTotal)
+    return { erro: `A quantidade de títulos não bate: ${principais} linha(s) lidas e a linha TOTAL diz ${quantidadeTotal} (diferença de ${Math.abs(principais - quantidadeTotal)}). Nada foi gravado.` };
   const soma = somaCentavosEntradas(linhas.map(l => l.valor_titulo));
   const diferenca = Math.round((soma - totalTitulos) * 100) / 100;
   if(Math.abs(diferenca) > TOLERANCIA_TOTAL_ENTRADAS)
@@ -269,15 +313,19 @@ function linhaParaBancoEntradas(l){
 }
 
 // Resumo de um arquivo lido, para mostrar antes de gravar:
-// { dias: [{ dia, titulos, total }], titulos, total, inspecao } (inspeção = Valor Título 0).
+// { dias: [{ dia, titulos, total }], titulos, parcelas, total, inspecao }.
+// Títulos e inspeção (Valor Título 0) contam só as linhas principais (parcela 1);
+// parcelas = quantas parcelas adicionais (2ª, 3ª...) o arquivo tem.
 function resumoEntradas(linhas){
+  const principal = l => l.parcela === 1;
   const dias = separaPorDiaEntradas(linhas).map(d => ({
-    dia: d.dia, titulos: d.linhas.length, total: somaCentavosEntradas(d.linhas.map(l => l.valor_titulo)) }));
+    dia: d.dia, titulos: d.linhas.filter(principal).length, total: somaCentavosEntradas(d.linhas.map(l => l.valor_titulo)) }));
   return {
     dias,
-    titulos: linhas.length,
+    titulos: linhas.filter(principal).length,
+    parcelas: linhas.filter(l => !principal(l)).length,
     total: somaCentavosEntradas(linhas.map(l => l.valor_titulo)),
-    inspecao: linhas.filter(l => l.valor_titulo === 0).length,
+    inspecao: linhas.filter(l => principal(l) && l.valor_titulo === 0).length,
   };
 }
 

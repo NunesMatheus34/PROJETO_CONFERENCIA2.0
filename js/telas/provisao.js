@@ -259,7 +259,7 @@ function desenhaResumoProv(bons){
       : `${r.dias.length} dias (${dataProv(r.dias[0].dia)} a ${dataProv(r.dias[r.dias.length - 1].dia)})`;
     return criaCom('tr', '', [
       celProv(a.nome), celProv(a.empresa.nome), celProv(dias),
-      celProv(String(r.titulos), 'num'), celProv(brl(r.total), 'num'), celProv(String(r.inspecao), 'num'),
+      celProv(String(r.titulos), 'num'), celProv(String(r.parcelas), 'num'), celProv(brl(r.total), 'num'), celProv(String(r.inspecao), 'num'),
       celProv('aparecem depois de gravar', 'sub'),
     ]);
   }));

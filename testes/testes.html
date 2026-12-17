@@ -2231,8 +2231,56 @@ async function rodaTestes(){
     confere('Separa por Dt.Digit., do mais antigo ao mais novo', dias.map(d => d.dia).join() === '2027-01-09,2027-01-10' && dias[0].linhas.length === 2);
     const linha = linhaParaBancoEntradas(a);
     confere('Linha para o banco: os 18 campos na ordem pedida', Object.keys(linha).join() ===
-      'digitacao,codigo,nome,mod,nota,emissao,dt_vencto,venc_dupl,vlr_dupl,valor_nota,valor_titulo,ipi,pis,inss,irrf,csll,cofins,iss', Object.keys(linha).join());
+      'digitacao,codigo,nome,mod,nota,emissao,dt_vencto,venc_dupl,vlr_dupl,valor_nota,valor_titulo,ipi,pis,inss,irrf,csll,cofins,iss,parcela', Object.keys(linha).join());
+    confere('Linha principal vai com parcela 1', r.linhas.every(l => l.parcela === 1) && linha.parcela === 1);
     confere('Campo vazio vai como null', linhaParaBancoEntradas(b).inss === null && linhaParaBancoEntradas(a).iss === null);
+  });
+
+  // Parcela adicional: linha só com Venc Dupl e Vlr Dupli (2ª, 3ª duplicata da nota de cima).
+  const parcelaEntradas = (venc, valor) => { const l = new Array(CAB_ENTRADAS.length).fill(null);
+    l[COL_E('Venc Dupl')] = venc; l[COL_E('Vlr Dupli')] = valor; return l; };
+  // Nota fictícia 555 em 3 parcelas: 300 + 300 + 400,50 = Valor Título 1.000,50.
+  const notaTresParcelas = () => {
+    const p = tituloEntradas(46396, 'F003', 'FORNECEDOR FICTICIO C', 55, 555, 1000.5, 7);
+    p[COL_E('Venc Dupl')] = new Date(2027, 1, 10); p[COL_E('Vlr Dupli')] = 300;
+    return [p, parcelaEntradas(new Date(2027, 2, 10), 300), parcelaEntradas(new Date(2027, 3, 10), 400.5)];
+  };
+
+  await teste('Provisão: parcelas adicionais (linha sem Dt.Digit.)', async () => {
+    const le = async (titulos, total) => leRelatorioEntradas(await lerMatrizComTexto(relatorioEntradas(1, 'CRV INDUSTRIAL LTDA', titulos, total)));
+    const titulos = [TITULOS_ENTRADAS[0], ...notaTresParcelas(), TITULOS_ENTRADAS[2]];
+    let r = await le(titulos, [3, 3450.75]);   // TOTAL: 3 títulos (as 2 parcelas adicionais não contam)
+    confere('Nota com 3 parcelas: lê sem erro e a trava do TOTAL conta só as 3 linhas principais', !r.erro && r.linhas.length === 5, r.erro);
+    if(r.erro) return;
+    const [, p1, p2, p3] = r.linhas;
+    confere('Parcelas 1, 2 e 3 da mesma nota', p1.parcela === 1 && p2.parcela === 2 && p3.parcela === 3);
+    confere('Soma das parcelas (Vlr Dupli) = Valor Título da nota',
+      somaCentavosEntradas([p1, p2, p3].map(l => l.vlr_dupl)) === p1.valor_titulo && p1.valor_titulo === 1000.5);
+    confere('Herda digitação, código, nome, mod, nota, emissão e Dt Vencto da principal',
+      [p2, p3].every(l => ['digitacao', 'codigo', 'nome', 'mod', 'nota', 'emissao', 'dt_vencto'].every(c => l[c] === p1[c])) && p3.nota === '555');
+    confere('Grava Venc Dupl e Vlr Dupli da própria linha', p2.venc_dupl === '2027-03-10' && p2.vlr_dupl === 300 && p3.venc_dupl === '2027-04-10' && p3.vlr_dupl === 400.5);
+    confere('Valor Nota, Valor Título e impostos 0 na parcela adicional',
+      [p2, p3].every(l => ['valor_nota', 'valor_titulo', 'ipi', 'pis', 'inss', 'irrf', 'csll', 'cofins', 'iss'].every(c => l[c] === 0)));
+    confere('Vai para o banco com o campo parcela', linhaParaBancoEntradas(p3).parcela === 3);
+    const res = resumoEntradas(r.linhas);
+    confere('Resumo: 3 títulos, 2 parcelas adicionais, total 3.450,75, 0 em inspeção',
+      res.titulos === 3 && res.parcelas === 2 && res.total === 3450.75 && res.inspecao === 0 && res.dias[0].titulos === 2, JSON.stringify(res));
+    r = await le(titulos, [5, 3450.75]);
+    confere('TOTAL contando as parcelas (5) → recusa', /quantidade.*3.*5/.test(r.erro || ''), r.erro);
+    r = await le([notaTresParcelas()[1], ...TITULOS_ENTRADAS], [3, 2450.25]);
+    confere('Parcela sem linha principal antes → recusa com a linha', /Linha 5: parcela adicional .*sem uma linha de título antes/.test(r.erro || ''), r.erro);
+    const semVenc = notaTresParcelas(); semVenc[1][COL_E('Venc Dupl')] = null;
+    r = await le(semVenc, [1, 1000.5]);
+    confere('Continuação sem Venc Dupl → recusa com a linha', /Linha 6: sem Dt\.Digit\. e sem Venc Dupl/.test(r.erro || ''), r.erro);
+    const semValor = notaTresParcelas(); semValor[2][COL_E('Vlr Dupli')] = '';
+    r = await le(semValor, [1, 1000.5]);
+    confere('Continuação sem Vlr Dupli → recusa com a linha', /Linha 7: sem Dt\.Digit\. e sem Venc Dupl/.test(r.erro || ''), r.erro);
+    const comValor = notaTresParcelas(); comValor[1][COL_E('Valor Título')] = 50;
+    r = await le(comValor, [1, 1050.5]);
+    confere('Continuação com Valor Título → recusa (não zera dinheiro)', /Linha 6: parcela adicional .*Valor Título/.test(r.erro || ''), r.erro);
+    const soDigit = TITULOS_ENTRADAS.map(t => t.slice()); soDigit[0][COL_E('Dt.Digit.')] = null;
+    r = await le(soDigit, [3, 2450.25]);
+    confere('Linha com nota mas sem Dt.Digit. continua recusada', /Linha 5: sem Dt\.Digit\. \(data/.test(r.erro || ''), r.erro);
   });
 
   await teste('Provisão: recusa o arquivo inteiro quando não bate', async () => {
