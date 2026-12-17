@@ -27,6 +27,7 @@ const ABAS_HISTORICO = {
   mesmo: 'Mesmo boleto nas duas empresas', duplo: 'Mesmo fornecedor e valor', linha: 'Mesma linha nos dois relatórios',
   verif: 'Verificação', sem: 'Sem boleto', dda: 'DDA sem título no sistema',
   noArquivo: 'No arquivo .RET', fora: 'Fora do arquivo', atencao: 'Atenção',
+  notas: 'Notas de entrada gravadas', dias: 'Dias de digitação gravados',   // Provisão: só quantidades
 };
 const QTD_MAXIMA_HISTORICO = 100000;   // a regra recusa acima disso (nenhum arquivo chega perto)
 const BANCOS_HISTORICO = ['santander', 'itau', 'bradesco', ''];

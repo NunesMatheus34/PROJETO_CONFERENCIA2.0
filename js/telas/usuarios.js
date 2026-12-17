@@ -155,6 +155,13 @@ function fechaPermissoes(){
   document.getElementById('usuariosPermissoes').hidden = true;
 }
 
+// Aviso depois de dar ou tirar a permissão Provisão: o Supabase só vê a mudança depois que a
+// ferramenta grava a marcação no login e a pessoa sai e entra de novo.
+function avisoProvisaoUsuarios(u, deu){
+  return `Permissões gravadas: ${u.nome || u.login}. Você ${deu ? 'deu' : 'tirou'} a Provisão: agora rode ` +
+         'ferramentas/acesso-supabase/marcar-usuarios.mjs e peça para a pessoa sair e entrar de novo no site.';
+}
+
 // Grava as permissões marcadas no editor.
 async function salvaPermissoes(){
   const u = ultimaListaUsuarios.find(x => x.uid === usuarioPermissoes);
@@ -164,10 +171,13 @@ async function salvaPermissoes(){
   if(r.erro){ mensagemUsuarios(r.erro, 'alerta'); return; }
   const botao = document.getElementById('permissoesSalvar');
   botao.disabled = true;
+  // a Provisão depende da marcação no login (Supabase): mudou, o adm precisa rodar a ferramenta
+  const provisaoMudou = listaPermitida(u, 'telas').includes('provisao') !== r.dados.permissoes.telas.includes('provisao');
   try{
     await gravaMudancaUsuario(u.uid, r.dados);
     fechaPermissoes();
-    mensagemUsuarios('Permissões gravadas: ' + (u.nome || u.login) + '.', 'ok');
+    if(provisaoMudou) mensagemUsuarios(avisoProvisaoUsuarios(u, r.dados.permissoes.telas.includes('provisao')), 'aviso');
+    else mensagemUsuarios('Permissões gravadas: ' + (u.nome || u.login) + '.', 'ok');
   }catch(err){
     mensagemUsuarios(mensagemErroConta(err), 'alerta');
     botao.disabled = false;

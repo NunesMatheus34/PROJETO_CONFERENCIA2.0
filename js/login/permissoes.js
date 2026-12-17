@@ -21,6 +21,9 @@ const TELAS_COM_PERMISSAO = [
   { tela: 'codigo-barras',       titulo: 'Código de barras' },
   { tela: 'conferencia-boletos', titulo: 'Conferência de boletos' },
   { tela: 'dda-ret',             titulo: 'DDA → .RET' },
+  // Provisão: o id 'provisao' é o mesmo que a ferramenta ferramentas/acesso-supabase procura
+  // para dar a marcação "provisao" no login (o Supabase só deixa ler e gravar com ela).
+  { tela: 'provisao',            titulo: 'Provisão' },
 ];
 
 // Telas que todo usuário liberado vê, sem marcar nada.

@@ -40,7 +40,9 @@ const MENU = [
   { id: 'arquivos', grupo: 'Arquivos bancários', icone: 'i-ret', telas: [
     { tela: 'dda-ret', titulo: 'DDA → .RET' },
   ]},
-  { id: 'caixa',      grupo: 'Caixa',      icone: 'i-caixa',      telas: [] },
+  { id: 'caixa', grupo: 'Caixa', icone: 'i-caixa', telas: [
+    { tela: 'provisao', titulo: 'Provisão' },
+  ]},
   { id: 'relatorios', grupo: 'Relatórios', icone: 'i-relatorios', telas: [] },
   { id: 'adm', grupo: 'Administração', icone: 'i-adm', soAdm: true, telas: [
     { tela: 'usuarios',  titulo: 'Usuários' },
@@ -58,7 +60,7 @@ const MENU_RODAPE = [
 const TELA_PERFIL = { tela: 'perfil', titulo: 'Perfil' };
 
 // Grupos abertos na primeira visita (antes de o navegador lembrar alguma escolha).
-const GRUPOS_ABERTOS_PADRAO = ['conferencias', 'arquivos', 'adm'];
+const GRUPOS_ABERTOS_PADRAO = ['conferencias', 'arquivos', 'caixa', 'adm'];
 const CHAVE_GRUPOS_ABERTOS = 'central-financeira.menu.grupos-abertos';
 
 // Lista plana de todas as telas, com o grupo de cada uma (para o caminho do topo).
@@ -308,6 +310,7 @@ function iniciaApp(){
   iniciaTelaBoletos();
   iniciaTelaRet();
   iniciaVerificacaoRet();
+  iniciaTelaProvisao();
 
   sincronizaTela();
 }

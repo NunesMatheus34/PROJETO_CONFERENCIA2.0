@@ -110,6 +110,8 @@
 <script src="../js/conferencias/gera-ret.js"></script>
 <script src="../js/conferencias/confere-ret.js"></script>
 <script src="../js/conferencias/excel-ret.js"></script>
+<script src="../js/conferencias/provisao-entradas.js"></script>
+<script src="../js/conferencias/provisao-previsao.js"></script>
 <script src="../js/excel.js"></script>
 <script src="../js/telas/resultado.js"></script>
 <!-- só para as colunas da tabela (o destaque vermelho); a tela não é ligada aqui -->
@@ -125,6 +127,8 @@
 <script src="../js/login/cadastro.js"></script>
 <script src="../js/login/usuarios.js"></script>
 <script src="../js/login/aviso-geral.js"></script>
+<!-- Supabase: só a trava da chave secreta (a página de testes não liga o Supabase) -->
+<script src="../js/login/supabase.js"></script>
 <!-- legendas da Ajuda (só as funções; a página de testes não tem as listas da Ajuda) -->
 <script src="../js/telas/ajuda.js"></script>
 
@@ -2166,6 +2170,140 @@ async function rodaTestes(){
     const valor = rot => { for(let i = 3; i <= ctl.rowCount; i++) if(ctl.getRow(i).getCell(1).value === rot) return ctl.getRow(i).getCell(2).value; return null; };
     confere('"Controle" com NSA, quantidade, total e os dois SHA-256', valor('NSA') === '900001' && valor('Quantidade de boletos') === '3' &&
       valor('SHA-256 do .RET') === 'a'.repeat(64) && valor('SHA-256 do DDA de origem') === 'b'.repeat(64) && valor('Data/hora da geração') === '25/11/2026 14:30:05');
+  });
+
+  // ---------- Provisão: Relatório de Entradas I (RCO0408R) fictício ----------
+  // Cabeçalho da linha 4 igual ao do relatório real (A a S), com a coluna J (INSS) sem nome
+  // entre "Valor PIS" e "Valor IRRF" e a S ("Vr Imp.Tit.") ignorada.
+  const CAB_ENTRADAS = ['Dt Vencto', 'Mod', 'N.Nota', 'Dt Emissão', 'Dt.Digit.', 'Código', 'Nome Fornecedor',
+                        'Valor IPI', 'Valor PIS', null, 'Valor IRRF', 'Valor CSLL', 'Valor COFINS', 'Valor ISQN',
+                        'Venc Dupl', 'Vlr Dupli', 'Valor Nota', 'Valor Título', 'Vr Imp.Tit.'];
+  const COL_E = nome => CAB_ENTRADAS.indexOf(nome);   // posição da coluna no cabeçalho fictício
+  // Monta o relatório: linha 1 (A1 número, B1 nome), linhas 2-3 de título, 4 cabeçalho, títulos e a linha TOTAL.
+  // titulos = [[...19 células]]; total = [quantidade, valorTitulo] (o valor fica na coluna R, Valor Título).
+  const relatorioEntradas = (a1, b1, titulos, total, cab) => {
+    const linhaTotal = new Array(CAB_ENTRADAS.length).fill(null);
+    linhaTotal[0] = 'T  O  T  A  L'; linhaTotal[1] = total[0]; linhaTotal[COL_E('Valor Título')] = total[1];
+    return excelFicticio([[a1, b1], ['RCO0408R - Relatório de Entradas I (fictício)'], [], cab || CAB_ENTRADAS, ...titulos, linhaTotal]);
+  };
+  const tituloEntradas = (dig, cod, nome, mod, nota, valor, inss) =>
+    [46420, mod, nota, 46390, dig, cod, nome, 1.5, 0.65, inss, null, 0, 3, '', new Date(2027, 1, 15), valor, valor + 10, valor, 9.99];
+  const TITULOS_ENTRADAS = [
+    tituloEntradas(46396, 'F001', '  FORNECEDOR FICTICIO A  ', 55, 1234, 100.5, 4.4),
+    tituloEntradas(46396, 'F002', 'FORNECEDOR FICTICIO B', '55', '000777', 0, null),
+    tituloEntradas(new Date(2027, 0, 10), 'F001', 'FORNECEDOR FICTICIO A', 1, 98765, 2349.75, null),
+  ];
+  const EMPRESAS_BANCO_FICTICIAS = [
+    { id: 11, codigo_a1: 1, nome: 'CRV Matriz' }, { id: 12, codigo_a1: 5, nome: 'CRV Minas' },
+    { id: 21, codigo_a1: 1, nome: 'Rubi Matriz' }, { id: 22, codigo_a1: 4, nome: 'Rubi Filial' },
+  ];
+
+  await teste('Provisão: datas do Excel (data ou número de série)', () => {
+    confere('Série 46396 → 2027-01-09', dataEntradasIso(46396) === '2027-01-09', dataEntradasIso(46396));
+    confere('Date → AAAA-MM-DD (dia local)', dataEntradasIso(new Date(2027, 0, 10)) === '2027-01-10');
+    confere('Texto dd/mm/aaaa', dataEntradasIso('09/01/2027') === '2027-01-09');
+    confere('Vazio → null', dataEntradasIso(null) === null && dataEntradasIso('  ') === null);
+    confere('Não é data → undefined (recusa)', dataEntradasIso('31/02/2027') === undefined && dataEntradasIso('abc') === undefined
+      && dataEntradasIso(46396.5) === undefined && dataEntradasIso(5) === undefined);
+  });
+
+  await teste('Provisão: leitura do relatório com a linha TOTAL', async () => {
+    const r = leRelatorioEntradas(await lerMatrizComTexto(relatorioEntradas(1, 'CRV INDUSTRIAL LTDA', TITULOS_ENTRADAS, [3, 2450.25])));
+    confere('Lê sem erro', !r.erro, r.erro);
+    if(r.erro) return;
+    confere('A1 e B1 da empresa', r.a1 === '1' && r.b1 === 'CRV INDUSTRIAL LTDA');
+    confere('3 títulos, total 2.450,25', r.linhas.length === 3 && r.totalTitulos === 2450.25);
+    const [a, b, c] = r.linhas;
+    confere('Datas em série e em Date viram AAAA-MM-DD', a.digitacao === '2027-01-09' && c.digitacao === '2027-01-10'
+      && a.emissao === '2027-01-03' && a.dt_vencto === '2027-02-02' && a.venc_dupl === '2027-02-15', JSON.stringify(a));
+    confere('Mod e N.Nota como texto (número da célula vira o texto do Excel)', a.mod === '55' && a.nota === '1234' && b.nota === '000777' && c.nota === '98765');
+    confere('Nome com trim', a.nome === 'FORNECEDOR FICTICIO A');
+    confere('INSS = coluna sem cabeçalho entre PIS e IRRF', a.inss === 4.4 && b.inss === null && a.pis === 0.65 && a.irrf === null);
+    confere('Números como número', a.valor_titulo === 100.5 && a.valor_nota === 110.5 && a.cofins === 3 && a.csll === 0);
+    const res = resumoEntradas(r.linhas);
+    confere('Resumo: 2 dias, 3 títulos, 1 em inspeção (Valor Título 0)', res.dias.length === 2 && res.titulos === 3 && res.inspecao === 1
+      && res.dias[0].titulos === 2 && res.dias[0].total === 100.5, JSON.stringify(res));
+    const dias = separaPorDiaEntradas(r.linhas);
+    confere('Separa por Dt.Digit., do mais antigo ao mais novo', dias.map(d => d.dia).join() === '2027-01-09,2027-01-10' && dias[0].linhas.length === 2);
+    const linha = linhaParaBancoEntradas(a);
+    confere('Linha para o banco: os 18 campos na ordem pedida', Object.keys(linha).join() ===
+      'digitacao,codigo,nome,mod,nota,emissao,dt_vencto,venc_dupl,vlr_dupl,valor_nota,valor_titulo,ipi,pis,inss,irrf,csll,cofins,iss', Object.keys(linha).join());
+    confere('Campo vazio vai como null', linhaParaBancoEntradas(b).inss === null && linhaParaBancoEntradas(a).iss === null);
+  });
+
+  await teste('Provisão: recusa o arquivo inteiro quando não bate', async () => {
+    const le = async (titulos, total, cab) => leRelatorioEntradas(await lerMatrizComTexto(relatorioEntradas(1, 'CRV INDUSTRIAL LTDA', titulos, total, cab)));
+    let r = await le(TITULOS_ENTRADAS, [4, 2450.25]);
+    confere('Quantidade diferente da linha TOTAL → recusa e diz a diferença', /quantidade.*3.*4.*diferença de 1/.test(r.erro || ''), r.erro);
+    r = await le(TITULOS_ENTRADAS, [3, 2450.30]);
+    confere('Soma diferente (0,05) → recusa e diz a diferença', /soma.*diferença de 0,05/.test(r.erro || '') && !r.linhas, r.erro);
+    r = await le(TITULOS_ENTRADAS, [3, 2450.26]);
+    confere('Diferença de 0,01 passa (tolerância)', !r.erro, r.erro);
+    r = leRelatorioEntradas(await lerMatrizComTexto(excelFicticio([[1, 'CRV INDUSTRIAL LTDA'], [], [], CAB_ENTRADAS, ...TITULOS_ENTRADAS])));
+    confere('Sem a linha TOTAL → recusa', /T  O  T  A  L/.test(r.erro || ''), r.erro);
+    r = await le(TITULOS_ENTRADAS, [3, 2450.25], CAB_ENTRADAS.map(c => c === 'Valor Título' ? 'Saldo' : c));
+    confere('Falta a coluna Valor Título → recusa (colunas pelo nome)', /valor_titulo/.test(r.erro || ''), r.erro);
+    const jNome = COL_E('Nome Fornecedor'), jMod = COL_E('Mod');
+    const trocadas = CAB_ENTRADAS.slice(); [trocadas[jNome], trocadas[jMod]] = [trocadas[jMod], trocadas[jNome]];
+    r = await le(TITULOS_ENTRADAS.map(t => { const x = t.slice(); [x[jNome], x[jMod]] = [x[jMod], x[jNome]]; return x; }), [3, 2450.25], trocadas);
+    confere('Colunas em outra ordem: acha pelo nome', !r.erro && r.linhas[0].nome === 'FORNECEDOR FICTICIO A' && r.linhas[0].mod === '55', r.erro);
+    const variados = { 'Vlr Dupli': '  vlr   DUPLI. ', 'Valor ISQN': 'valor isqn', 'Dt Emissão': 'DT EMISSAO', 'Código': 'codigo', 'Dt.Digit.': 'dt digit' };
+    r = await le(TITULOS_ENTRADAS, [3, 2450.25], CAB_ENTRADAS.map(c => variados[c] || c));
+    confere('Nomes sem diferenciar maiúsculas, acentos, pontos e espaços extras', !r.erro && r.linhas[0].vlr_dupl === 100.5 && r.linhas[0].iss === null, r.erro);
+    r = await le(TITULOS_ENTRADAS, [3, 2450.25], CAB_ENTRADAS.map(c => c === 'Vlr Dupli' || c === 'Valor ISQN' ? 'Outra' : c));
+    confere('Falta Vlr Dupli e Valor ISQN → recusa citando vlr_dupl e iss', /vlr_dupl, iss/.test(r.erro || ''), r.erro);
+    r = await le(TITULOS_ENTRADAS, [3, 2450.25], CAB_ENTRADAS.slice(0, -1));
+    confere('Sem a coluna S (Vr Imp.Tit.) → lê normalmente (é ignorada)', !r.erro, r.erro);
+    const ruim = TITULOS_ENTRADAS.map(t => t.slice()); ruim[1][COL_E('Dt Vencto')] = 'amanhã';
+    r = await le(ruim, [3, 2450.25]);
+    confere('Data que não é data → recusa com a linha do Excel', /Linha 6: "dt_vencto" não é uma data/.test(r.erro || ''), r.erro);
+    r = leRelatorioEntradas(await lerMatrizComTexto(excelFicticio([['5 CRV INDUSTRIAL LTDA'], [], [], CAB_ENTRADAS])));
+    confere('A1 sem número / B1 sem nome → recusa', /A1/.test(r.erro || ''), r.erro);
+  });
+
+  await teste('Provisão: empresa pelo A1 + B1', () => {
+    const e = (a1, b1) => empresaDoRelatorioEntradas(a1, b1, EMPRESAS_BANCO_FICTICIAS);
+    confere('1 + CRV → CRV Matriz', e('1', 'CRV INDUSTRIAL LTDA').empresa?.id === 11);
+    confere('1 + RUBI → Rubi Matriz (desempate pelo nome)', e('1', '1 RUBIATABA INDUSTRIAL S A').empresa?.id === 21);
+    confere('5 + CRV → CRV Minas', e('5', 'CRV INDUSTRIAL LTDA').empresa?.id === 12);
+    confere('4 + RUBI → Rubi Filial', e('4', 'RUBIATABA INDUSTRIAL S A').empresa?.id === 22);
+    confere('Não achou → recusa', !!e('9', 'CRV INDUSTRIAL LTDA').erro && !!e('1', 'OUTRA EMPRESA LTDA').erro && !!e('5', 'RUBIATABA').erro);
+  });
+
+  await teste('Provisão: mesmo dia da mesma empresa em dois arquivos trava', () => {
+    const r = diasEmDoisArquivosEntradas([
+      { nome: 'a.xlsx', empresaId: 11, dias: ['2027-01-09', '2027-01-10'] },
+      { nome: 'b.xlsx', empresaId: 11, dias: ['2027-01-10'] },
+      { nome: 'c.xlsx', empresaId: 21, dias: ['2027-01-10'] },
+    ]);
+    confere('Só o dia 10 da empresa 11', r.length === 1 && r[0].dia === '2027-01-10' && r[0].arquivos.join() === 'a.xlsx,b.xlsx', JSON.stringify(r));
+  });
+
+  await teste('Provisão: conferência firme × estimado por data de pagamento', () => {
+    const s = somaPrevisaoPorData([
+      { data_pagamento: '2027-01-12', valor: 100.1, tipo: 'firme' },
+      { data_pagamento: '2027-01-12', valor: 0.2, tipo: 'firme' },
+      { data_pagamento: '2027-01-12', valor: 50, tipo: 'estimado' },
+      { data_pagamento: '2027-01-11', valor: '10.5', tipo: 'ESTIMADO' },
+      { data_pagamento: null, valor: 1, tipo: 'firme' },
+      { data_pagamento: '2027-01-11', valor: 1, tipo: 'outro' },
+    ]);
+    confere('Datas em ordem, somas sem erro de arredondamento', s.dias.map(d => d.data).join() === '2027-01-11,2027-01-12'
+      && s.dias[1].firme === 100.3 && s.dias[1].estimado === 50 && s.dias[1].total === 150.3, JSON.stringify(s.dias));
+    confere('Totais do período e linhas fora da soma contadas', s.firme === 100.3 && s.estimado === 60.5 && s.total === 160.8 && s.ignoradas === 2, JSON.stringify(s));
+    const p = periodoPrevisao(new Date(2027, 0, 20));
+    confere('Período: hoje até hoje + 30 dias', p.de === '2027-01-20' && p.ate === '2027-02-19', JSON.stringify(p));
+  });
+
+  await teste('Provisão: permissão, histórico e chave do Supabase', () => {
+    confere('"provisao" está nas telas com permissão', TELAS_COM_PERMISSAO.some(t => t.tela === 'provisao'));
+    const cad = { papel: 'usuario', status: 'liberado', permissoes: { telas: ['provisao'], empresas: ['crv-matriz'] } };
+    confere('Só vê a Provisão quem tem a permissão', podeVerTela(cad, 'provisao') && !podeVerTela({ ...cad, permissoes: { telas: [], empresas: [] } }, 'provisao'));
+    const r = montaRegistroUso({ tela: 'provisao', banco: '', empresa: 'crv-matriz', abas: { notas: 3, dias: 2 } }, { uid: 'u1', login: 'x@y', nome: 'Fulano' });
+    confere('Histórico só com quantidades (notas e dias)', !r.erro && JSON.stringify(r.registro.abas) === '{"notas":3,"dias":2}', r.erro);
+    const jwt = role => 'x.' + btoa(JSON.stringify({ role })).replace(/=+$/, '') + '.y';
+    confere('Chave service_role ou sb_secret_ é recusada; anon/publishable passa',
+      chaveSupabaseSecreta(jwt('service_role')) && chaveSupabaseSecreta('sb_secret_abc') && !chaveSupabaseSecreta(jwt('anon')) && !chaveSupabaseSecreta('sb_publishable_abc'));
   });
 
   mostraResultados();

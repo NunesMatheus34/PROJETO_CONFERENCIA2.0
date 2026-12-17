@@ -8,6 +8,7 @@
      o menu e as telas só aparecem para quem está com o cadastro "liberado".
      Telas prontas: Conferência DDA (Santander, Itaú e Bradesco), Código de barras e Conferência de boletos;
      DDA → .RET em construção (geração, download e "Verificar um .RET" prontos).
+     Provisão (Caixa): importa o Relatório de Entradas I para o Supabase e mostra a previsão.
      As outras chegam nas próximas etapas.
      ===================================================================== -->
 <html lang="pt-BR">
@@ -15,11 +16,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- Content-Security-Policy: scripts só do próprio site, do cdnjs e do SDK do Firebase (www.gstatic.com/firebasejs),
-     estilos do site e do Google Fonts, fontes do gstatic. connect-src só para os 3 endereços do Firebase
-     (login, renovação do login e Firestore): é o único servidor com que a página conversa, e só para
+     estilos do site e do Google Fonts, fontes do gstatic. connect-src para os 3 endereços do Firebase
+     (login, renovação do login e Firestore) e o projeto do Supabase (vpcsccokpkenfxxmbxqt, só a Provisão). O Firebase é só para
      login, permissões e histórico resumido. Os arquivos continuam lidos só no navegador.
+     Provisão (etapa 6A): o supabase-js vem do jsDelivr (o cdnjs não tem), com versão fixa no caminho, e
+     connect-src libera SÓ o projeto do Supabase (as linhas das notas de entrada vão para lá).
      Não há script nem estilo dentro do HTML (style=, onclick=). -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com https://www.gstatic.com/firebasejs/; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com https://www.gstatic.com/firebasejs/ https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://vpcsccokpkenfxxmbxqt.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Central Financeira</title>
 
 <!-- SheetJS (leitura de Excel no navegador): versão fixa + integrity (SRI) -->
@@ -53,6 +56,12 @@
         crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore-compat.js"
         integrity="sha384-rX+cv4PoaSGY6KO8wZfVsz7XHAPPHA2DR1joMSeNnOyo+O9YN4Ed7x9W4A+9rZbM"
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+<!-- Supabase (banco da Provisão): supabase-js v2 em UMD (script comum, cria a global "supabase"),
+     versão fixa 2.120.1 + integrity (SRI). Não está no cdnjs: vem do jsDelivr. Usado só por js/login/supabase.js. -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js"
+        integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7"
         crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 
 <!-- Fonte IBM Plex (não existe no cdnjs; sem ela a página usa a fonte do sistema) -->
@@ -205,7 +214,7 @@
     <section class="tela" id="tela-inicio" aria-labelledby="titulo-inicio" hidden>
       <header class="tela-cabecalho">
         <h1 id="titulo-inicio">Central Financeira</h1>
-        <p class="tela-descricao">Conferências e arquivos bancários. Os arquivos são lidos só neste navegador: nenhuma planilha, PDF ou boleto é enviado para servidor.</p>
+        <p class="tela-descricao">Conferências e arquivos bancários. Os arquivos são lidos só neste navegador: nenhuma planilha, PDF ou boleto é enviado para servidor (só a Provisão grava as notas de entrada no banco dela).</p>
       </header>
       <!-- um cartão por grupo do menu, montado pelo js/app.js a partir da lista MENU -->
       <!-- aparece quando o adm ainda não marcou nenhuma tela para a pessoa (js/app.js) -->
@@ -548,6 +557,86 @@
       </div>
     </section>
 
+    <!-- ===================== PROVISÃO (Caixa) =====================
+         Notas de entrada gravadas no Supabase (o login continua o do Firebase).
+         Desenhada pelo js/telas/provisao.js; as regras estão em js/conferencias/provisao-*.js. -->
+    <section class="tela" id="tela-provisao" aria-labelledby="titulo-provisao" hidden>
+      <header class="tela-cabecalho">
+        <h1 id="titulo-provisao">Provisão</h1>
+        <p class="tela-descricao">Importa as notas de entrada do sistema e mostra a previsão de pagamentos.
+           A planilha é lida neste navegador; só as linhas das notas vão para o banco da Provisão.</p>
+      </header>
+      <p class="mensagem mensagem-alerta" id="provSemBanco" role="alert" hidden></p>
+      <div class="abas abas-tela" role="tablist" aria-label="Partes da Provisão">
+        <button type="button" class="aba" role="tab" id="provImportarAba" aria-controls="provImportar" aria-selected="true">Importar notas de entrada</button>
+        <button type="button" class="aba" role="tab" id="provConferenciaAba" aria-controls="provConferencia" aria-selected="false">Conferência</button>
+      </div>
+
+      <!-- A) Importar o Relatório de Entradas I (RCO0408R) -->
+      <div id="provImportar" role="tabpanel" aria-labelledby="provImportarAba">
+        <div class="bloco">
+          <p class="bloco-intro">Dica: tire o relatório com os <b>últimos 60 dias de digitação</b>. Cada dia de digitação
+             do arquivo substitui o mesmo dia no banco, inteiro.</p>
+          <div class="envios">
+            <label class="caixa-envio" id="provCaixa">
+              <input type="file" class="caixa-envio-input" accept=".xlsx" multiple>
+              <svg class="ico" aria-hidden="true"><use href="#i-arquivo"/></svg>
+              <span class="caixa-envio-titulo">Relatório de Entradas I (RCO0408R)</span>
+              <span class="caixa-envio-dica">Um ou mais Excel (.xlsx), de qualquer empresa. Arraste aqui ou clique para escolher.</span>
+              <span class="caixa-envio-arquivo">Nenhum arquivo escolhido</span>
+            </label>
+          </div>
+          <div class="acoes">
+            <button type="button" class="botao botao-principal" id="provGravar" disabled>Gravar</button>
+            <button type="button" class="botao" id="provNova">Nova importação</button>
+          </div>
+        </div>
+        <div class="mensagem mensagem-alerta mensagem-grande" id="provAlerta" role="alert" hidden></div>
+        <div class="mensagem mensagem-aviso" id="provAviso" role="status" hidden></div>
+        <div id="provResumo" hidden>
+          <p class="info-resultado">Resumo antes de gravar (confira e clique em Gravar):</p>
+          <div class="tabela-caixa tabela-solta">
+            <table class="tabela">
+              <thead><tr><th>Arquivo</th><th>Empresa</th><th>Dias de digitação</th><th class="num">Títulos</th><th class="num">Total</th><th class="num">Em inspeção</th><th>Prefixos desconhecidos</th></tr></thead>
+              <tbody id="provResumoCorpo"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="provGravado" hidden>
+          <p class="info-resultado" id="provGravadoInfo" role="status"></p>
+          <div class="tabela-caixa tabela-solta">
+            <table class="tabela">
+              <thead><tr><th>Empresa</th><th class="num">Dia de digitação</th><th class="num">Notas</th><th class="num">Fornecedores novos</th><th>Prefixos desconhecidos</th><th>Situação</th></tr></thead>
+              <tbody id="provGravadoCorpo"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- B) Conferência simples: previsão dos próximos 30 dias (painéis completos na etapa 6B) -->
+      <div id="provConferencia" role="tabpanel" aria-labelledby="provConferenciaAba" hidden>
+        <div class="bloco">
+          <p class="bloco-intro">Previsão de pagamentos dos próximos 30 dias, por data de pagamento:
+             <b>firme</b> (nota lançada) e <b>estimado</b>.</p>
+          <div class="acoes">
+            <button type="button" class="botao botao-principal" id="provAtualizar">Atualizar</button>
+          </div>
+        </div>
+        <div class="mensagem mensagem-alerta" id="provPrevAlerta" role="alert" hidden></div>
+        <div class="mensagem mensagem-aviso" id="provPrevAviso" role="status" hidden></div>
+        <div id="provPrevisao" hidden>
+          <p class="info-resultado mono" id="provPrevInfo"></p>
+          <div class="tabela-caixa tabela-solta">
+            <table class="tabela">
+              <thead><tr><th class="num">Data de pagamento</th><th class="num">Firme</th><th class="num">Estimado</th><th class="num">Total</th></tr></thead>
+              <tbody id="provPrevCorpo"></tbody>
+              <tfoot><tr><td>Total</td><td class="num" id="provPrevFirme"></td><td class="num" id="provPrevEstimado"></td><td class="num" id="provPrevTotal"></td></tr></tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ===================== AJUDA =====================
          Uma seção por tela: para que serve, arquivos, passo a passo, o que cada aba/cor significa
          e o que fazer em cada caso. As legendas (<ul class="legenda">) são montadas pelo
@@ -565,7 +654,8 @@
         <h2>Antes de começar</h2>
         <ul>
           <li>Os arquivos são lidos <b>só neste navegador</b>: nenhuma planilha, PDF, boleto ou .RET é enviado para servidor.
-              O Firebase guarda só o login, as permissões, o histórico resumido (quantidades por aba), o controle do .RET e a memória de fornecedores.</li>
+              O Firebase guarda só o login, as permissões, o histórico resumido (quantidades por aba), o controle do .RET e a memória de fornecedores.
+              A exceção é a tela <b>Provisão</b>: ela grava as linhas do Relatório de Entradas no banco da Provisão (Supabase).</li>
           <li>O site <b>nunca</b> cria, digita, corrige ou completa código de barras, valor, vencimento ou beneficiário.
               Ele só copia o que veio do banco, confere e bloqueia o que não fechar.</li>
           <li>Em toda tela, escolha primeiro o banco e a empresa: sem isso as caixas de arquivo ficam travadas.
@@ -776,6 +866,26 @@
         </ul>
       </div>
 
+      <div class="bloco texto">
+        <h2>Provisão</h2>
+        <h3>Para que serve</h3>
+        <p>Guarda as notas de entrada do sistema no banco da Provisão (Supabase) e mostra quanto há para pagar
+           em cada data dos próximos 30 dias. É a única tela que envia linhas de planilha para um servidor.</p>
+        <h3>Importar notas de entrada</h3>
+        <ol>
+          <li>No sistema, tire o <b>Relatório de Entradas I (RCO0408R)</b> com os <b>últimos 60 dias de digitação</b>, em Excel (.xlsx).</li>
+          <li>Arraste um ou mais arquivos para a caixa. A empresa vem do A1 e do B1 do relatório.</li>
+          <li>Confira o resumo de cada arquivo (empresa, dias, títulos, total e quantos em inspeção, com Valor Título 0) e clique em <b>Gravar</b>.</li>
+          <li>Cada dia de digitação do arquivo <b>substitui o dia inteiro</b> no banco, tudo ou nada. O resultado aparece dia por dia.</li>
+        </ol>
+        <p>O arquivo inteiro é <b>recusado</b> (nada é gravado) quando a quantidade de linhas ou a soma do Valor Título não bate
+           com a linha TOTAL, quando falta coluna, quando uma data não é data ou quando a empresa não é reconhecida.
+           O mesmo dia da mesma empresa em dois arquivos também trava o Gravar: envie só um arquivo por período.</p>
+        <h3>Conferência</h3>
+        <p>Total <b>firme</b> e <b>estimado</b> por data de pagamento, dos próximos 30 dias. Clique em <b>Atualizar</b> depois de gravar.</p>
+        <p>Recebeu a permissão agora e o banco recusa? Saia e entre de novo no site.</p>
+      </div>
+
       <div class="bloco texto so-adm">
         <h2>Administração</h2>
         <p>Só o administrador vê este grupo do menu. Quem protege os dados de verdade são as regras do Firebase: o site
@@ -836,6 +946,8 @@
         <div class="bloco usuarios-permissoes" id="usuariosPermissoes" hidden>
           <h2>Permissões de <span id="permissoesNome"></span></h2>
           <p class="campo-dica">Sem tela ou sem empresa marcada, a pessoa não consegue conferir nada. O adm vê tudo sem marcar.</p>
+          <p class="campo-dica"><b>Provisão:</b> ao dar ou tirar esta tela, rode ferramentas/acesso-supabase/marcar-usuarios.mjs
+             e peça para a pessoa sair e entrar de novo no site.</p>
           <div class="permissoes-colunas">
             <fieldset><legend>Telas</legend><div id="permissoesTelas"></div></fieldset>
             <fieldset><legend>Empresas</legend><div id="permissoesEmpresas"></div></fieldset>
@@ -1018,6 +1130,8 @@
 <script src="js/conferencias/gera-ret.js"></script>
 <script src="js/conferencias/confere-ret.js"></script>
 <script src="js/conferencias/excel-ret.js"></script>
+<script src="js/conferencias/provisao-entradas.js"></script>
+<script src="js/conferencias/provisao-previsao.js"></script>
 <script src="js/excel.js"></script>
 <script src="js/telas/resultado.js"></script>
 <script src="js/telas/dda-bradesco.js"></script>
@@ -1026,10 +1140,13 @@
 <script src="js/telas/boletos.js"></script>
 <script src="js/telas/dda-ret.js"></script>
 <script src="js/telas/verifica-ret.js"></script>
+<script src="js/telas/provisao.js"></script>
 <script src="js/app.js"></script>
 <!-- login: depois do app (o menu já está montado); a sessão por último, porque é ela que liga tudo -->
 <script src="js/login/nome-email.js"></script>
 <script src="js/login/firebase.js"></script>
+<script src="js/login/supabase.js"></script>
+<script src="js/provisao-dados.js"></script>
 <script src="js/login/cadastro.js"></script>
 <script src="js/login/usuarios.js"></script>
 <script src="js/login/historico.js"></script>
