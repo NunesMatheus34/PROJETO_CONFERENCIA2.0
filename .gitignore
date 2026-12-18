@@ -8,6 +8,7 @@ referencia/
 *.PDF
 *.RET
 *.ret
+*.local.sql
 CLAUDE.md
 node_modules/
 .firebase/
